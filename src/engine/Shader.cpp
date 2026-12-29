@@ -15,7 +15,7 @@ void Shader::Create(const char* vertexShaderPath, const char* fragmentShaderPath
 	glShaderSource(vertexShader, 1, &vertexSource, NULL); // Attach VS source code to VS object
 	glCompileShader(vertexShader); // Compile VS into machine code
 	// Check for errors for VS
-	if (CheckErrors(vertexShader, "VERTEX"))
+	if (CheckErrors(vertexShader, ObjectType::Vertex))
 	{
 		return;
 	}
@@ -24,7 +24,7 @@ void Shader::Create(const char* vertexShaderPath, const char* fragmentShaderPath
 	glShaderSource(fragmentShader, 1, &fragmentSource, NULL); // Attach FS source code to VS object
 	glCompileShader(fragmentShader); // Compile FS into machine code
 	// Check for errors for FS
-	if (CheckErrors(fragmentShader, "FRAGMENT"))
+	if (CheckErrors(fragmentShader, ObjectType::Fragment))
 	{
 		return;
 	}
@@ -34,7 +34,7 @@ void Shader::Create(const char* vertexShaderPath, const char* fragmentShaderPath
 	glAttachShader(id, fragmentShader); // Attach FS to the new shader
 	glLinkProgram(id); // Link final shader into the shading program
 	// Check for error for the main shader
-	if (CheckErrors(id, "PROGRAM"))
+	if (CheckErrors(id, ObjectType::Program))
 	{
 		return;
 	}
@@ -71,39 +71,33 @@ void Shader::InitMaterial(glm::vec3 lightSrcPosition, glm::vec3 lightSrcColor, g
 	Utils::Send3f_Uniform(id, "camPos", cameraPosition); // Send camera position as uniform to the GPU
 }
 
-int Shader::CheckErrors(GLuint shader, const char* type)
+int Shader::CheckErrors(GLuint object, ObjectType type)
 {
-	GLint hasCompiled;
-	char infoLog[1024];
+	GLint status = GL_FALSE;
+	char infoLog[1024] = {};
 
-	if (type != "PROGRAM")
+	if (type == ObjectType::Program)
 	{
-		glGetShaderiv(shader, GL_COMPILE_STATUS, &hasCompiled);
-		if (hasCompiled == GL_FALSE)
+		glGetProgramiv(object, GL_LINK_STATUS, &status);
+		if (status == GL_FALSE)
 		{
-			glGetShaderInfoLog(shader, 1024, NULL, infoLog);
-			std::cout << "SHADER_COMPILATION_ERROR for: " << type << std::endl;
-
-			if (type == "VERTEX")
-			{
-				std::cout << "FAULTY SHADER AT: " << vertexShaderPath << std::endl << std::endl;
-				return -1;
-			}
-			else if (type == "FRAGMENT")
-			{
-				std::cout << "FAULTY SHADER AT: " << fragmentShaderPath << std::endl << std::endl;
-				return -2;
-			}
+			glGetProgramInfoLog(object, sizeof(infoLog), nullptr, infoLog);
+			std::cout << "SHADER_LINKING_ERROR for: PROGRAM" << std::endl
+				<< infoLog << std::endl;
+			return -3;
 		}
 	}
 	else
 	{
-		glGetShaderiv(shader, GL_COMPILE_STATUS, &hasCompiled);
-		if (hasCompiled == GL_FALSE)
+		glGetShaderiv(object, GL_COMPILE_STATUS, &status);
+		if (status == GL_FALSE)
 		{
-			glGetShaderInfoLog(shader, 1024, NULL, infoLog);
-			std::cout << "SHADER_LINKING_ERROR for: " << type << std::endl << std::endl;
-			return -3;
+			glGetShaderInfoLog(object, sizeof(infoLog), nullptr, infoLog);
+			const bool isVertex = type == ObjectType::Vertex;
+			std::cout << "SHADER_COMPILATION_ERROR for: " << (isVertex ? "VERTEX" : "FRAGMENT") << std::endl
+				<< "FAULTY SHADER AT: " << (isVertex ? vertexShaderPath : fragmentShaderPath) << std::endl
+				<< infoLog << std::endl;
+			return isVertex ? -1 : -2;
 		}
 	}
 
