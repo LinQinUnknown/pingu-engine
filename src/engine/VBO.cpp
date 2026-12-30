@@ -4,14 +4,14 @@ void VBO::Create(std::vector<GLfloat> vertices)
 {
 	glGenBuffers(1, &id); // Create a VBO buffer
 	glBindBuffer(GL_ARRAY_BUFFER, id); // Bind VBO buffer to VBO target
-	glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(GLfloat), &vertices[0], GL_STATIC_DRAW); // Send vertices to VBO
+	glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(GLfloat), vertices.data(), GL_STATIC_DRAW); // Send vertices to VBO
 }
 
 void VBO::Create(std::vector<VertexStruct> vertices)
 {
 	glGenBuffers(1, &id); // Create a VBO buffer
 	glBindBuffer(GL_ARRAY_BUFFER, id); // Bind VBO buffer to VBO target
-	glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(VertexStruct), &vertices[0], GL_STATIC_DRAW); // Send vertices to VBO
+	glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(VertexStruct), vertices.data(), GL_STATIC_DRAW); // Send vertices to VBO
 }
 
 void VBO::Delete()

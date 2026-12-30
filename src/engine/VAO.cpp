@@ -8,7 +8,7 @@ void VAO::Create()
 
 void VAO::Delete()
 {
-	glDeleteBuffers(1, &id); // Delete VBO
+	glDeleteVertexArrays(1, &id);
 }
 
 void VAO::Bind()
@@ -21,10 +21,10 @@ void VAO::Unbind()
 	glBindVertexArray(0); // Unbind VAO
 }
 
-void VAO::LinkVBO(VBO& vbo, GLuint layoutLocation, GLsizei stride, const void* startPtr)
+void VAO::LinkVBO(VBO& vbo, GLuint layoutLocation, GLsizei stride, const void* startPtr, GLint components)
 {
 	vbo.Bind();
-	glVertexAttribPointer(layoutLocation, 3, GL_FLOAT, GL_FALSE, stride, startPtr); // Send VBOs to chosen layout location
+	glVertexAttribPointer(layoutLocation, components, GL_FLOAT, GL_FALSE, stride, startPtr); // Send VBOs to chosen layout location
 	glEnableVertexAttribArray(layoutLocation); // Enable layout location
 	vbo.Unbind();
 }

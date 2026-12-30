@@ -49,7 +49,7 @@ void Culler::ComputeSphereData(Camera& camera)
 	float angleX = glm::atan(tang * Engine::aspectRatio); // Compute half of the the horizontal FOV in radians
 	sphereFactorX = 1.0f / cos(angleX); // How small the the sphere is horizontally relative to its size near the camera
 
-	Z = glm::normalize(camera.forward - camera.position); // Forward vector from camera
+	Z = glm::normalize(camera.forward); // Already a direction in world space
 	X = glm::normalize(glm::cross(Z, camera.up)); // Right vector from camera
 	Y = glm::cross(X, Z); // Up vector from camera
 }

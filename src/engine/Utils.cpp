@@ -1,4 +1,5 @@
 #include "Utils.h"
+#include <stdexcept>
 #include <random>
 
 // Data for a triangle
@@ -142,14 +143,18 @@ std::string Utils::GetFileContents(const char* filePath)
 	{
 		std::string contents;
 		in.seekg(0, std::ios::end);
-		contents.resize(in.tellg());
+		const auto size = in.tellg();
+		if (size < 0)
+			throw std::runtime_error(std::string("Could not determine file size: ") + filePath);
+		contents.resize(static_cast<std::size_t>(size));
 		in.seekg(0, std::ios::beg);
-		in.read(&contents[0], contents.size());
+		if (!in.read(contents.data(), static_cast<std::streamsize>(contents.size())))
+			throw std::runtime_error(std::string("Could not read file: ") + filePath);
 		in.close();
 		return(contents);
 	}
 
-	throw(errno + " ERROR: Could not open file.");
+	throw std::runtime_error(std::string("Could not open file: ") + filePath);
 }
 
 std::vector<std::string> Utils::GetFileLines(const char* filePath)
@@ -168,7 +173,7 @@ std::vector<std::string> Utils::GetFileLines(const char* filePath)
 		return lines;
 	}
 
-	throw(errno + " ERROR: Could not open file.");
+	throw std::runtime_error(std::string("Could not open file: ") + filePath);
 }
 
 void Utils::SendMatrix4x4_Uniform(GLuint shaderID, const char* uniform, glm::mat4 matrix)

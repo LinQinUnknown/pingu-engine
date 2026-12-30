@@ -18,7 +18,7 @@ class ParticleSystem
 {
 	public:
 		void Init(GLuint particleCount);
-		//void End();
+		void End();
 
 		void CreateParticle(ImVec4 position, ImVec4 colorBirth, ImVec4 colorDeath, ImVec4 speed,
 			float scaleBirth, float scaleDeath, float lifeTime);
@@ -40,6 +40,6 @@ class ParticleSystem
 		std::vector<Particle> particles;
 		GLuint particleIndex;
 
-		GLuint m_QuadVA = 0;
-		Mesh origin;
+		Mesh particleMesh;
+		bool buffersReady = false;
 };
