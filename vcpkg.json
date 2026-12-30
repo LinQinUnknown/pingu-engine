@@ -1,0 +1,19 @@
+{
+  "name": "pingu-engine",
+  "version": "0.1.0",
+  "dependencies": [
+    {
+      "name": "glfw3",
+      "platform": "windows"
+    },
+    {
+      "name": "assimp",
+      "platform": "windows"
+    },
+    {
+      "name": "lua",
+      "platform": "windows"
+    }
+  ],
+  "builtin-baseline": "504152f3f2a9fc3290c4214d05ff641be2c9b4c1"
+}

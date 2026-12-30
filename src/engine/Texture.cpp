@@ -62,6 +62,7 @@ int Texture::GenerateMipmap(GLint interpType, GLint wrapType)
 	glGenerateMipmap(dimension); // Create mip-map
 
 	stbi_image_free(bytes); // Delete image data
+	return 0;
 }
 
 // Overload for wrapping with GL_CLAMP_TO_BORDER

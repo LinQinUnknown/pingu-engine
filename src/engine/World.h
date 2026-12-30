@@ -20,7 +20,7 @@
 class World
 {
 	public:
-		void Init(GLFWwindow* window);
+		bool Init(GLFWwindow* window);
 		void End();
 		void Run(GLFWwindow* window);
 

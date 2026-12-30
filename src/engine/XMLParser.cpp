@@ -1,15 +1,23 @@
 #include "XMLParser.h"
 
-void XmlParser::Init(const char* path, GLuint firstTextureID)
+bool XmlParser::Init(const char* path, GLuint firstTextureID)
 {
 	this->firstTextureID = firstTextureID;
 
+	scene = pugi::xml_node();
 	pugi::xml_parse_result result = doc.load_file(path); // Load the XML file
 	if (!result)
 	{
-		std::cout << "ERROR: Failed to load XML file '" << path << "': " << result.description() << std::endl;
+		std::cerr << "ERROR: Failed to load XML file '" << path << "': " << result.description() << std::endl;
+		return false;
 	}
 	scene = doc.child("scene"); // Create node for the scene
+	if (!scene)
+	{
+		std::cerr << "ERROR: Missing <scene> root in XML file '" << path << "'" << std::endl;
+		return false;
+	}
+	return true;
 }
 
 // Initialize all MODELS from the XML
