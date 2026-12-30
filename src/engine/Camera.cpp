@@ -59,7 +59,7 @@ void Camera::TreatMouseRotation(GLFWwindow* window, double deltaTime)
 	glm::vec3 newForward = glm::rotate(forward, glm::radians(-rotX), right);
 
 	// Check if pitch (rotation around X axis) is in the [5, 175] degres interval
-	if (abs(glm::angle(newForward, up) - glm::radians(90.0f)) <= glm::radians(85.0f))
+	if (glm::abs(glm::angle(newForward, up) - glm::radians(90.0f)) <= glm::radians(85.0f))
 	{
 		forward = newForward; // Use the new rotation for the pitch
 	}
