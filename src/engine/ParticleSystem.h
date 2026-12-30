@@ -16,6 +16,7 @@
 
 class ParticleSystem
 {
+	friend struct RegressionAccess;
 	public:
 		void Init(GLuint particleCount);
 		void End();

@@ -17,6 +17,7 @@
 
 class Mesh
 {
+	friend struct RegressionAccess;
 	public:
         void CreateBuffers(std::vector<VertexStruct> vertices, std::vector<GLuint> indices,
             Mesh& parent, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);

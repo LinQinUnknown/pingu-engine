@@ -1,0 +1,410 @@
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include "engine/World.h"
+
+namespace fs = std::filesystem;
+static fs::path root;
+static GLFWwindow* window = nullptr;
+
+// Keep checks active under NDEBUG.
+#define CHECK(expr) do { if (!(expr)) throw std::runtime_error( \
+    std::string(__FILE__) + ":" + std::to_string(__LINE__) + " failed: " #expr); } while (false)
+
+struct RegressionAccess
+{
+    static const auto& pool(const ParticleSystem& p) { return p.particles; }
+    static const auto& meshes(const Model& m) { return m.meshes; }
+    static GLuint quad(const ParticleSystem& p) { return p.particleMesh.vao.id; }
+    static bool ready(const ParticleSystem& p) { return p.buffersReady; }
+};
+
+static std::string asset(const char* name) { return (root / name).string(); }
+static void writeFile(const char* name, const std::string& data)
+{
+    std::ofstream out(name, std::ios::binary);
+    out << data;
+    out.close();
+    CHECK(out.good());
+}
+
+static void collisions()
+{
+    std::vector<Mesh> meshes;
+    std::vector<Model> models;
+    CollisionManager::Uncollide(meshes, models);
+    meshes.resize(2);
+    for (auto& m : meshes) m.scale = glm::vec3(2);
+    meshes[1].position = glm::vec3(0);
+    meshes[0].position = glm::vec3(-0.3f, 0.4f, 0);
+    CollisionManager::Uncollide(meshes, models);
+    CHECK(glm::length(meshes[0].position - glm::vec3(-1.2f, 1.6f, 0)) < 1e-5f);
+    CHECK(meshes[1].position == glm::vec3(0));
+    meshes[0].position = glm::vec3(0);
+    CollisionManager::Uncollide(meshes, models);
+    CHECK(meshes[0].position == glm::vec3(2, 0, 0));
+    meshes.clear();
+    models.resize(2);
+    for (auto& m : models) m.scale = glm::vec3(2);
+    models[0].position = glm::vec3(0, 0, -1);
+    models[1].position = glm::vec3(0);
+    CollisionManager::Uncollide(meshes, models);
+    CHECK(models[0].position == glm::vec3(0, 0, -2));
+    models.resize(1);
+    meshes.resize(1);
+    meshes[0].scale = glm::vec3(2);
+    for (float distance : {1.f, 2.f, 5.f})
+    {
+        meshes[0].position = models[0].position + glm::vec3(0, distance, 0);
+        CollisionManager::Uncollide(meshes, models);
+        CHECK(meshes[0].position.y == (distance < 2 ? 2 : distance));
+        CHECK(models[0].position == glm::vec3(0, 0, -2));
+    }
+}
+
+static void camera()
+{
+    Engine::aspectRatio = 2;
+    Camera camera;
+    camera.Init(800, 400, glm::vec3(20, 0, 0), 90, 0.1f, 10);
+    glm::mat4 view, projection;
+    camera.UpdateMatrices(view, projection);
+    CHECK(glm::length(glm::vec3(view * glm::vec4(camera.position, 1))) < 1e-5f);
+    CHECK(std::abs(projection[0][0] - 0.5f) < 1e-5f);
+    Mesh mesh{};
+    mesh.scale = glm::vec3(1);
+    mesh.position = camera.position + glm::vec3(0, 0, -4);
+    CHECK(Culler::MeshInFrustum(camera, mesh));
+    mesh.position.z = 2;
+    CHECK(!Culler::MeshInFrustum(camera, mesh));
+    Model model{};
+    model.scale = mesh.scale;
+    model.position = glm::vec3(20, 0, -10);
+    CHECK(Culler::ModelInFrustum(camera, model));
+    model.position.z = -11;
+    CHECK(!Culler::ModelInFrustum(camera, model));
+}
+
+static void geometry()
+{
+    auto check = [](const auto& vertices, const auto& indices, size_t count) {
+        CHECK(indices.size() == count);
+        for (auto i : indices) CHECK(i < vertices.size());
+    };
+    check(Utils::triangleVertices, Utils::triangleIndices, 3);
+    check(Utils::quadVertices, Utils::quadIndices, 6);
+    check(Utils::pyramidVertices, Utils::pyramidIndices, 18);
+    check(Utils::cubeVertices, Utils::cubeIndices, 36);
+    CHECK(Utils::Get3DObjectLongestSide(2, 7, 4) == 7);
+    CHECK(Utils::GetRandomFloat(4, 4) == 4);
+    for (int i = 0; i < 128; ++i)
+    {
+        const float v = Utils::GetRandomFloat(3, -2);
+        CHECK(v >= -2 && v <= 3);
+    }
+}
+
+static void emit(ParticleSystem& p, float x, float lifetime)
+{
+    p.CreateParticle(ImVec4(x, 0, 0, 0), ImVec4(1,1,1,1), ImVec4(), ImVec4(), 1, 0, lifetime);
+}
+
+static void particles()
+{
+    ParticleSystem p;
+    p.Init(0);
+    emit(p, 0, 1);
+    CHECK(RegressionAccess::pool(p).empty());
+    p.Init(1000);
+    emit(p, 1, 0);
+    CHECK(!RegressionAccess::pool(p).back().active);
+    for (int i = 0; i < 3000; ++i) emit(p, static_cast<float>(i), 1);
+    for (int i = 0; i < 1000; ++i)
+        CHECK(RegressionAccess::pool(p)[999 - i].position.x == 2000 + i);
+    p.UpdateParticleData(0.25);
+    CHECK(RegressionAccess::pool(p)[0].lifeRemaining == 0.75f);
+    p.UpdateParticleData(0.75);
+    for (const auto& particle : RegressionAccess::pool(p)) CHECK(!particle.active);
+    p.End();
+    p.End();
+}
+
+static void files()
+{
+    writeFile("empty", "");
+    CHECK(Utils::GetFileContents("empty").empty());
+    writeFile("binary", std::string("a\0b", 3));
+    CHECK(Utils::GetFileContents("binary") == std::string("a\0b", 3));
+    writeFile("lines", "first\nsecond");
+    CHECK(Utils::GetFileLines("lines") == std::vector<std::string>({"first", "second"}));
+    for (bool lines : {false, true})
+    {
+        try {
+            if (lines) Utils::GetFileLines("absent.txt");
+            else Utils::GetFileContents("absent.txt");
+        } catch (const std::runtime_error& error) {
+            CHECK(std::string(error.what()).find("absent.txt") != std::string::npos);
+            continue;
+        }
+        throw std::runtime_error("Missing file was accepted");
+    }
+}
+
+static void xml()
+{
+    XmlParser parser;
+    CHECK(parser.Init(asset("src/xml/scene.xml").c_str(), 0));
+    CHECK(parser.scene.child("light"));
+    CHECK(parser.scene.child("object"));
+    CHECK(!parser.Init("absent.xml", 0));
+    CHECK(!parser.scene);
+    for (const char* data : {"<scene>", "<wrong/>", ""})
+    {
+        writeFile("bad.xml", data);
+        CHECK(!parser.Init("bad.xml", 0));
+        CHECK(!parser.scene);
+    }
+    writeFile("ok.xml", "<scene/>");
+    CHECK(parser.Init("ok.xml", 0));
+}
+
+static void script()
+{
+    const auto path = asset("src/scripts/hello.lua");
+    std::ostringstream result;
+    auto* saved = std::cout.rdbuf(result.rdbuf());
+    try {
+        ScriptingSystem::CallFunctionByName(path.c_str(), "Init");
+        ScriptingSystem::CallFunctionByName(path.c_str(), "Update");
+    } catch (...) {
+        std::cout.rdbuf(saved);
+        throw;
+    }
+    std::cout.rdbuf(saved);
+    CHECK(result.str() == "1\n2\n");
+}
+
+static void image()
+{
+    int w, h, channels;
+    auto* data = stbi_load(asset("resources/textures/default.png").c_str(), &w, &h, &channels, 4);
+    CHECK(data != nullptr);
+    stbi_image_free(data);
+    CHECK(w > 0 && h > 0);
+    CHECK(!stbi_load("missing.png", &w, &h, &channels, 4));
+}
+
+static void world()
+{
+    // CTest gives this case an isolated directory without a scene or GL context.
+    World instance;
+    CHECK(!instance.Init(nullptr));
+}
+
+static void buffers()
+{
+    VAO vao;
+    vao.Create();
+    VBO vbo;
+    EBO ebo;
+    vbo.Create(std::vector<GLfloat>{});
+    ebo.Create({});
+    vao.LinkVBO(vbo, 2, 2 * sizeof(float), nullptr, 2);
+    GLint size = 0;
+    glGetVertexAttribiv(2, GL_VERTEX_ATTRIB_ARRAY_SIZE, &size);
+    CHECK(size == 2);
+    CHECK(glIsVertexArray(vao.id));
+    vao.Delete();
+    CHECK(!glIsVertexArray(vao.id));
+    CHECK(glIsBuffer(vbo.id) && glIsBuffer(ebo.id));
+    ebo.Delete();
+    vbo.Delete();
+    Culler::BackFaceCulling();
+    GLint mode;
+    glGetIntegerv(GL_CULL_FACE_MODE, &mode);
+    CHECK(glIsEnabled(GL_CULL_FACE) && mode == GL_BACK);
+    Culler::FrontFaceCulling();
+    glGetIntegerv(GL_CULL_FACE_MODE, &mode);
+    CHECK(mode == GL_FRONT);
+}
+
+static void objectShader(Shader& s)
+{
+    CHECK(s.Create(asset("src/shaders/object.vert").c_str(), asset("src/shaders/object.frag").c_str()));
+}
+
+static void shaders()
+{
+    Shader s;
+    auto vert = asset("src/shaders/object.vert");
+    auto frag = asset("src/shaders/object.frag");
+    CHECK(!s.Create("absent", frag.c_str()));
+    CHECK(s.id == 0);
+    objectShader(s);
+    const auto old = s.id;
+    writeFile("bad", "#version 330 core\ninvalid syntax");
+    writeFile("mismatch", "#version 330 core\nin vec4 normal; out vec4 result; void main(){result=normal;}");
+    CHECK(!s.Create("bad", frag.c_str()));
+    CHECK(!s.Create(vert.c_str(), "bad"));
+    CHECK(!s.Create(vert.c_str(), "mismatch"));
+    CHECK(s.id == old && glIsProgram(old));
+    CHECK(s.Create(asset("src/shaders/light.vert").c_str(), asset("src/shaders/light.frag").c_str()));
+    CHECK(!glIsProgram(old));
+    s.Delete();
+    s.Delete();
+    CHECK(!s.id);
+}
+
+static void lighting()
+{
+    Shader s;
+    objectShader(s);
+    s.Use();
+    s.InitMatrices(glm::mat4(1), glm::mat4(1));
+    Mesh mesh{}, parent{};
+    parent.position = parent.rotation = glm::vec3(0);
+    parent.scale = glm::vec3(1);
+    auto vertices = Utils::quadVertices;
+    for (auto& vertex : vertices)
+    {
+        vertex.coords.z = 0;
+        vertex.normals = glm::vec3(0, 0, 2);
+    }
+    mesh.CreateBuffers(vertices, Utils::quadIndices, parent, glm::vec3(0),
+                       glm::vec3(0), glm::vec3(1), glm::vec3(1));
+    glViewport(0, 0, 33, 33);
+    glDisable(GL_DITHER);
+    auto pixel = [&](glm::vec3 light, glm::vec3 eye, float ambient, float diffuse, float specular) {
+        s.InitMaterial(light, glm::vec3(1), eye, glm::vec3(ambient), glm::vec3(diffuse),
+                       glm::vec3(specular), 32);
+        glClearColor(0, 0, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        mesh.Draw(s.id);
+        unsigned char rgba[4]{};
+        glReadPixels(16, 16, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+        return static_cast<int>(rgba[0]);
+    };
+    const glm::vec3 eye(0, 0, 1);
+    CHECK(pixel(eye, eye, 0, 0, 1) >= 252);
+    CHECK(pixel({1,0,-0.1f}, {-1,0,0.1f}, 0, 0, 1) <= 2);
+    CHECK(std::abs(pixel({1,0,-0.1f}, {-1,0,0.1f}, 0.2f, 0, 1) - 51) <= 2);
+    CHECK(std::abs(pixel(eye, eye, 0, 0.5f, 0) - 128) <= 2);
+    mesh.rotation.y = 60;
+    CHECK(std::abs(pixel(eye, eye, 0, 1, 0) - 128) <= 2);
+    mesh.DeleteBuffers();
+    s.Delete();
+}
+
+static void model()
+{
+    writeFile("triangle.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0.25 0.75\nvt 1 0\nvt 0 1\nf 1/1 2/2 3/3\n");
+    Model parent{}, model{};
+    parent.position = parent.rotation = glm::vec3(0);
+    parent.scale = glm::vec3(1);
+    model.Import(parent, "triangle.obj", glm::vec3(0), glm::vec3(0), glm::vec3(1), glm::vec3(1));
+    const auto& meshes = RegressionAccess::meshes(model);
+    CHECK(meshes.size() == 1);
+    CHECK(meshes[0].indices.size() == 3 && meshes[0].vertices.size() == 3);
+    const auto& vertex = meshes[0].vertices[0];
+    CHECK(vertex.normals.z > 0.99f);
+    CHECK(vertex.textCoords == glm::vec2(0.25f, 0.75f));
+    model.DeleteBuffers();
+}
+
+static void texture()
+{
+    // Use an explicit destination while the handle ownership issue (#28) is open.
+    writeFile("image.ppm", "P6\n4 1\n255\nabcdefghijkl");
+    Texture texture;
+    GLuint target;
+    glGenTextures(1, &target);
+    texture.Create("image.ppm", 0, GL_TEXTURE0);
+    texture.Bind(GL_TEXTURE_2D, target);
+    CHECK(texture.GenerateMipmap(GL_LINEAR, GL_REPEAT) == 0);
+    GLint width = 0;
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 1, GL_TEXTURE_WIDTH, &width);
+    CHECK(width == 2);
+    texture.Unbind();
+    texture.Delete(target);
+    CHECK(!glIsTexture(target));
+}
+
+static void particleGpu()
+{
+    Shader s;
+    objectShader(s);
+    s.Use();
+    s.InitMatrices(glm::mat4(1), glm::mat4(1));
+    Mesh parent{};
+    parent.position = parent.rotation = glm::vec3(0);
+    parent.scale = glm::vec3(1);
+    ParticleSystem p;
+    p.Init(1);
+    p.DrawParticle(s.id, parent);
+    CHECK(!RegressionAccess::ready(p));
+    emit(p, 0, 1);
+    p.DrawParticle(s.id, parent);
+    auto id = RegressionAccess::quad(p);
+    CHECK(glIsVertexArray(id));
+    for (int i = 0; i < 10; ++i) p.DrawParticle(s.id, parent);
+    CHECK(RegressionAccess::quad(p) == id);
+    p.End();
+    p.End();
+    CHECK(!glIsVertexArray(id));
+    s.Delete();
+}
+
+static void gui()
+{
+    GuiDrawer::Init(window);
+    CHECK(ImGui::GetCurrentContext());
+    GuiDrawer::Draw();
+    CHECK(ImGui::GetDrawData() && ImGui::GetDrawData()->Valid);
+    GuiDrawer::End();
+    CHECK(!ImGui::GetCurrentContext());
+}
+
+int main(int argc, char** argv)
+{
+    if (argc != 3) return 2;
+    root = argv[2];
+    struct Case { const char* name; void (*run)(); bool gl; };
+    const Case cases[] = {
+        {"collisions", collisions, false}, {"camera", camera, false}, {"geometry", geometry, false},
+        {"particles", particles, false}, {"files", files, false}, {"xml", xml, false},
+        {"lua", script, false}, {"image", image, false}, {"world", world, false},
+        {"buffers", buffers, true}, {"shaders", shaders, true}, {"lighting", lighting, true},
+        {"model", model, true}, {"texture", texture, true}, {"particle_gpu", particleGpu, true},
+        {"gui", gui, true}
+    };
+    for (const auto& test : cases)
+    {
+        if (std::string(argv[1]) != test.name) continue;
+        try {
+            if (test.gl)
+            {
+                CHECK(Engine::Init() == 0);
+                glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+                window = Engine::CreateWindow(64, 64, false);
+                CHECK(window);
+                CHECK(glGetString(GL_VERSION));
+            }
+            test.run();
+            if (window)
+            {
+                CHECK(glGetError() == GL_NO_ERROR);
+                Engine::End(window);
+            }
+            return 0;
+        } catch (const std::exception& e) {
+            std::cerr << test.name << " failed: " << e.what() << '\n';
+            if (window) Engine::End(window);
+            return 1;
+        }
+    }
+    return 2;
+}

@@ -1,0 +1,30 @@
+add_executable(pingu-tests regression.cpp)
+target_link_libraries(pingu-tests PRIVATE pingu-core)
+add_dependencies(pingu-tests pingu-engine)
+if(WIN32)
+    add_custom_command(TARGET pingu-tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${_runtime_dlls} "$<TARGET_FILE_DIR:pingu-tests>"
+        COMMAND_EXPAND_LISTS VERBATIM)
+else()
+    add_custom_command(TARGET pingu-tests POST_BUILD
+        COMMAND "${PATCHELF_EXECUTABLE}" --set-rpath "$<TARGET_FILE_DIR:pingu-engine>/lib" "$<TARGET_FILE:pingu-tests>"
+        VERBATIM)
+endif()
+
+function(regression name label)
+    set(work "${CMAKE_CURRENT_BINARY_DIR}/work/${name}")
+    file(MAKE_DIRECTORY "${work}")
+    add_test(NAME ${name} COMMAND pingu-tests ${name} "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(${name} PROPERTIES WORKING_DIRECTORY "${work}" LABELS "${label}" TIMEOUT 30)
+endfunction()
+
+foreach(test IN ITEMS collisions camera geometry particles files xml lua image world)
+    regression(${test} cpu)
+endforeach()
+option(PINGU_GL_TESTS "Run tests requiring an OpenGL 3.3 display" OFF)
+if(PINGU_GL_TESTS)
+    foreach(test IN ITEMS buffers shaders lighting model texture particle_gpu gui)
+        regression(${test} gl)
+    endforeach()
+endif()

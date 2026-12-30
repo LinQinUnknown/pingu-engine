@@ -43,7 +43,7 @@ jobs:
         run: |
           apt_opts=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
           sudo apt-get "${apt_opts[@]}" update
-          sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends build-essential cmake clang-14 libgl1-mesa-dev patchelf
+          sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends build-essential cmake clang-14 libgl1-mesa-dev patchelf xvfb xauth libgl1-mesa-dri
 
       - name: Show Linux compiler version
         if: runner.os == 'Linux'
@@ -56,7 +56,7 @@ jobs:
 
       - name: Configure Linux
         if: runner.os == 'Linux'
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DCMAKE_C_COMPILER=clang-14 -DCMAKE_CXX_COMPILER=clang++-14
+        run: cmake -S . -B build -DBUILD_TESTING=ON -DPINGU_GL_TESTS=ON -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DCMAKE_C_COMPILER=clang-14 -DCMAKE_CXX_COMPILER=clang++-14
 
       # Derive the checkout and all cache identities from one pinned manifest.
       # ImageVersion tracks runner toolchain changes; vcpkg also checks package ABI hashes.
@@ -134,7 +134,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: >
-          cmake -S . -B build -G Ninja
+          cmake -S . -B build -G Ninja -DBUILD_TESTING=ON
           -DCMAKE_C_COMPILER=clang-cl
           -DCMAKE_CXX_COMPILER=clang-cl
           -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
@@ -161,6 +161,25 @@ jobs:
 
       - name: Build
         run: cmake --build build --config ${{ matrix.build_type }} --parallel 4
+
+      - name: Run CPU regressions
+        run: ctest --test-dir build -C ${{ matrix.build_type }} -L cpu --no-tests=error --output-on-failure --output-junit cpu.xml
+
+      - name: Run OpenGL regressions
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a ctest --test-dir build -C ${{ matrix.build_type }} -L gl --no-tests=error --output-on-failure --output-junit gl.xml
+
+      - name: Publish regression results
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: regression-${{ matrix.os }}-${{ matrix.build_type }}
+          path: |
+            build/cpu.xml
+            build/gl.xml
+          if-no-files-found: ignore
 
       - name: Collect Linux binary provenance and package copyright
         if: runner.os == 'Linux'
