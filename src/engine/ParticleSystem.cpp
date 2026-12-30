@@ -2,17 +2,27 @@
 
 void ParticleSystem::Init(GLuint particleCount)
 {
+	particles.clear();
 	particles.resize(particleCount);
-	particleIndex = particleCount - 1;
+	particleIndex = particleCount ? particleCount - 1 : 0;
+}
 
-	origin.position = glm::vec3(0.0f, 0.0f, 0.0f);
-	origin.rotation = glm::vec3(0.0f, 0.0f, 0.0f);
-	origin.scale = glm::vec3(1.0f, 1.0f, 1.0f);
+void ParticleSystem::End()
+{
+	if (buffersReady)
+	{
+		particleMesh.DeleteBuffers();
+		buffersReady = false;
+	}
+	particles.clear();
 }
 
 void ParticleSystem::CreateParticle(ImVec4 position, ImVec4 colorBirth, ImVec4 colorDeath, ImVec4 speed,
 	 float scaleBirth, float scaleDeath, float lifeTime)
 {
+	if (particles.empty() || lifeTime <= 0.0f)
+		return;
+
 	Particle& particle = particles[particleIndex];
 
 	particle.active = true;
@@ -34,10 +44,7 @@ void ParticleSystem::CreateParticle(ImVec4 position, ImVec4 colorBirth, ImVec4 c
 	particle.lifeTime = lifeTime;
 	particle.lifeRemaining = lifeTime;
 
-	glm::vec3 newRot = glm::vec3(0.0f, 0.0f, 0.0f);
-	glm::vec3 newScale = glm::vec3(1.0f, 1.0f, 1.0f);
-
-	particleIndex = --particleIndex % particles.size();
+	particleIndex = particleIndex == 0 ? static_cast<GLuint>(particles.size() - 1) : particleIndex - 1;
 }
 
 void ParticleSystem::UpdateParticleData(double deltaTime)
@@ -49,13 +56,13 @@ void ParticleSystem::UpdateParticleData(double deltaTime)
 			continue;
 		}
 
+		particle.lifeRemaining -= deltaTime;
 		if (particle.lifeRemaining <= 0.0f)
 		{
 			particle.active = false;
 			continue;
 		}
 
-		particle.lifeRemaining -= deltaTime;
 		particle.position += particle.speed * (float)deltaTime;
 
 		float rotDegrees = 0.01f * deltaTime;
@@ -65,14 +72,17 @@ void ParticleSystem::UpdateParticleData(double deltaTime)
 
 void ParticleSystem::DrawParticle(GLuint shaderID, Mesh& parent)
 {
-	Mesh particleMesh;
-	particleMesh.CreateBuffers(Utils::quadVertices, Utils::quadIndices);
-
 	for (Particle& particle : particles)
 	{
 		if (!particle.active)
 		{
 			continue;
+		}
+
+		if (!buffersReady)
+		{
+			particleMesh.CreateBuffers(Utils::quadVertices, Utils::quadIndices);
+			buffersReady = true;
 		}
 
 		// Fade away particles

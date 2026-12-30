@@ -1,12 +1,22 @@
 #include "Shader.h"
+#include <stdexcept>
 
-void Shader::Create(const char* vertexShaderPath, const char* fragmentShaderPath)
+bool Shader::Create(const char* vertexShaderPath, const char* fragmentShaderPath)
 {
 	this->vertexShaderPath = vertexShaderPath;
 	this->fragmentShaderPath = fragmentShaderPath;
 
-	std::string vertexCode = Utils::GetFileContents(vertexShaderPath); // Store VS source code in a string
-	std::string fragmentCode = Utils::GetFileContents(fragmentShaderPath); // Store FS source code in a string
+	std::string vertexCode, fragmentCode;
+	try
+	{
+		vertexCode = Utils::GetFileContents(vertexShaderPath);
+		fragmentCode = Utils::GetFileContents(fragmentShaderPath);
+	}
+	catch (const std::runtime_error& error)
+	{
+		std::cerr << error.what() << std::endl;
+		return false;
+	}
 
 	const char* vertexSource = vertexCode.c_str(); // Convert the VS code into a recognizable format by GLAD (zero-terminated array of characters)
 	const char* fragmentSource = fragmentCode.c_str(); // Convert the FS code into a recognizable format by GLAD (zero-terminated array of characters)
@@ -17,7 +27,8 @@ void Shader::Create(const char* vertexShaderPath, const char* fragmentShaderPath
 	// Check for errors for VS
 	if (CheckErrors(vertexShader, ObjectType::Vertex))
 	{
-		return;
+		glDeleteShader(vertexShader);
+		return false;
 	}
 
 	GLuint fragmentShader = glCreateShader(GL_FRAGMENT_SHADER); // Create FS object
@@ -26,26 +37,32 @@ void Shader::Create(const char* vertexShaderPath, const char* fragmentShaderPath
 	// Check for errors for FS
 	if (CheckErrors(fragmentShader, ObjectType::Fragment))
 	{
-		return;
+		glDeleteShader(vertexShader);
+		glDeleteShader(fragmentShader);
+		return false;
 	}
 
-	id = glCreateProgram(); // Create final object shader
-	glAttachShader(id, vertexShader); // Attach VS to the new shader
-	glAttachShader(id, fragmentShader); // Attach FS to the new shader
-	glLinkProgram(id); // Link final shader into the shading program
-	// Check for error for the main shader
-	if (CheckErrors(id, ObjectType::Program))
+	const GLuint program = glCreateProgram();
+	glAttachShader(program, vertexShader);
+	glAttachShader(program, fragmentShader);
+	glLinkProgram(program);
+	glDeleteShader(vertexShader);
+	glDeleteShader(fragmentShader);
+	if (CheckErrors(program, ObjectType::Program))
 	{
-		return;
+		glDeleteProgram(program);
+		return false;
 	}
-
-	glDeleteShader(vertexShader); // Delete VS object
-	glDeleteShader(fragmentShader); // Delete FS object
+	Delete();
+	id = program;
+	return true;
 }
 
 void Shader::Delete()
 {
-	glDeleteProgram(id);
+	if (id != 0)
+		glDeleteProgram(id);
+	id = 0;
 }
 
 void Shader::Use()

@@ -13,7 +13,7 @@ void Model::Import(Model& parent, std::string modelPath, glm::vec3 position, glm
     this->color = color;
 
     Assimp::Importer importer;
-    const aiScene* scene = importer.ReadFile(modelPath, aiProcess_Triangulate);
+    const aiScene* scene = importer.ReadFile(modelPath, aiProcess_Triangulate | aiProcess_GenNormals);
 
     if (CheckErrors(scene, importer))
     {
@@ -38,7 +38,7 @@ void Model::Import(Model& parent, std::string modelPath, std::string texturesDir
     this->texturesDirPath = texturesDirPath;
 
     Assimp::Importer importer;
-    const aiScene* scene = importer.ReadFile(modelPath, aiProcess_Triangulate | aiProcess_FlipUVs);
+    const aiScene* scene = importer.ReadFile(modelPath, aiProcess_Triangulate | aiProcess_GenNormals | aiProcess_FlipUVs);
 
     if (CheckErrors(scene, importer))
     {
@@ -46,7 +46,7 @@ void Model::Import(Model& parent, std::string modelPath, std::string texturesDir
     }
 
     aiNode* root = scene->mRootNode;
-    if (root->mNumMeshes == 0)
+    if (root->mNumMeshes == 0 && root->mNumChildren > 0)
     {
         root = root->mChildren[0];
     }
@@ -176,10 +176,15 @@ Mesh Model::ProcessMesh(aiMesh* mesh, const aiScene* scene)
         vector3.z = mesh->mVertices[i].z;
         vertex.coords = vector3;
 
-        vector3.x = mesh->mNormals[i].x;
-        vector3.y = mesh->mNormals[i].y;
-        vector3.z = mesh->mNormals[i].z;
-        vertex.normals = vector3;
+        if (mesh->HasNormals())
+        {
+            const auto& normal = mesh->mNormals[i];
+            vertex.normals = glm::vec3(normal.x, normal.y, normal.z);
+        }
+        else
+        {
+            vertex.normals = glm::vec3(0.0f, 0.0f, 1.0f);
+        }
 
         // Check if the mesh contains texture coordinates
         if (mesh->mTextureCoords[0])
@@ -198,8 +203,8 @@ Mesh Model::ProcessMesh(aiMesh* mesh, const aiScene* scene)
         {
             vector3.x = mesh->mColors[0][i].r;
             vector3.y = mesh->mColors[0][i].g;
-            vector3.y = mesh->mColors[0][i].b;
-            vertex.textCoords = vector3;
+            vector3.z = mesh->mColors[0][i].b;
+            vertex.colors = vector3;
         }
         else
         {
@@ -212,7 +217,7 @@ Mesh Model::ProcessMesh(aiMesh* mesh, const aiScene* scene)
     // Process indices
     for (GLuint i = 0; i < mesh->mNumFaces; i++)
     {
-        aiFace face = mesh->mFaces[i];
+        const aiFace& face = mesh->mFaces[i];
         for (GLuint j = 0; j < face.mNumIndices; j++)
             indices.push_back(face.mIndices[j]);
     }

@@ -25,8 +25,13 @@ bool World::Init(GLFWwindow* window)
 		return false;
 
 	// Create shaders
-	lightShader.Create("src/shaders/light.vert", "src/shaders/light.frag");
-	objectShader.Create("src/shaders/object.vert", "src/shaders/object.frag");
+	if (!lightShader.Create("src/shaders/light.vert", "src/shaders/light.frag"))
+		return false;
+	if (!objectShader.Create("src/shaders/object.vert", "src/shaders/object.frag"))
+	{
+		lightShader.Delete();
+		return false;
+	}
 
 	// Initialize camera
 	camera.Init(Engine::resX, Engine::resY, glm::vec3(0.0f, 0.0f, 0.0f), 70.0f, 0.1f, 20.0f);
@@ -65,7 +70,7 @@ bool World::Init(GLFWwindow* window)
 void World::End()
 {
 	GuiDrawer::End();
-	//particleSystem.End();
+	particleSystem.End();
 
 	for (Mesh& meshObject : meshObjects)
 	{
@@ -155,7 +160,7 @@ void World::Update(GLFWwindow* window)
 	lightShader.InitMatrices(view, projection); // Send view and projection matrix to light source's shaders
 
 	// Draw all lights of type MODEL from the XML
-	for (Model modelLight : modelLights)
+	for (Model& modelLight : modelLights)
 	{
 			modelLight.Draw(lightShader.id);
 		/*if (Culler::ModelInFrustum(camera, modelLight))
@@ -171,7 +176,7 @@ void World::Update(GLFWwindow* window)
 	objectShader.InitMatrices(view, projection); // Send view and projection matrix to object's shaders
 
 	// Draw all objects of type MESH from the local buffers
-	for (Mesh meshObject : meshObjects)
+	for (Mesh& meshObject : meshObjects)
 	{
 			meshObject.Draw(objectShader.id);
 		/*if (Culler::MeshInFrustum(camera, meshObject))
@@ -180,7 +185,7 @@ void World::Update(GLFWwindow* window)
 	}
 
 	// Draw all objects of type MODEL from the XML
-	for (Model modelObject : modelObjects)
+	for (Model& modelObject : modelObjects)
 	{
 			modelObject.Draw(objectShader.id);
 		/*if (Culler::ModelInFrustum(camera, modelObject))
@@ -200,7 +205,8 @@ void World::AfterUpdate(GLFWwindow* window)
 	// Set resolution variables
 	glfwGetFramebufferSize(window, &Engine::resX, &Engine::resY); // Get window sizes
 	glViewport(0, 0, Engine::resX, Engine::resY); // Set viewport between bottom left and top right corner of the window
-	Engine::aspectRatio = (float)Engine::resX / Engine::resY; // Set aspect ratio
+	if (Engine::resX > 0 && Engine::resY > 0)
+		Engine::aspectRatio = static_cast<float>(Engine::resX) / Engine::resY;
 
 	glfwSwapBuffers(window); // Swap front and back buffer
 	glFlush(); // Empties buffers - improves performance
@@ -210,15 +216,16 @@ void World::Run(GLFWwindow* window)
 {
 	glEnable(GL_DEPTH_TEST); // Enable depth
 
+	Engine::previousTime = glfwGetTime();
 	// Loop until window is closed
 	while (!glfwWindowShouldClose(window))
 	{
+		Engine::SetTimeValues();
 		BeforeUpdate(window);
 		Update(window);
 		AfterUpdate(window);
 
 		CollisionManager::Uncollide(meshObjects, modelObjects);
-		Engine::SetTimeValues(); // Compute deltaTime
 		Engine::CheckErrorCodes(); // Check for GLAD error codes
 	}
 }

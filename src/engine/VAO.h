@@ -11,7 +11,7 @@ class VAO
 		void Delete();
 		void Bind();
 		void Unbind();
-		void LinkVBO(VBO& vbo, GLuint layoutLocation, GLsizei stride, const void* startPtr);
+		void LinkVBO(VBO& vbo, GLuint layoutLocation, GLsizei stride, const void* startPtr, GLint components = 3);
 
 		GLuint id;
 };
