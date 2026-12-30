@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# Only the latest revision of a PR needs validation; never cancel master runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     name: ${{ matrix.os }} / ${{ matrix.build_type }}
@@ -36,8 +41,9 @@ jobs:
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential cmake clang-14 libgl1-mesa-dev patchelf
+          apt_opts=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
+          sudo apt-get "${apt_opts[@]}" update
+          sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends build-essential cmake clang-14 libgl1-mesa-dev patchelf
 
       - name: Show Linux compiler version
         if: runner.os == 'Linux'
@@ -52,29 +58,48 @@ jobs:
         if: runner.os == 'Linux'
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DCMAKE_C_COMPILER=clang-14 -DCMAKE_CXX_COMPILER=clang++-14
 
-      # Binary archives are immutable in GitHub Actions cache. Use a fresh key
-      # per run/job so newly built packages (notably Assimp) are saved too.
-      # Debug and Release share the same x64-windows vcpkg package graph.
+      # Derive the checkout and all cache identities from one pinned manifest.
+      # ImageVersion tracks runner toolchain changes; vcpkg also checks package ABI hashes.
+      - name: Resolve vcpkg cache identity
+        id: vcpkg_identity
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $pin = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          if ($pin -notmatch '^[0-9a-f]{40}$') { throw "Invalid vcpkg baseline" }
+          $image = $env:ImageVersion
+          if ($image -notmatch '^[0-9A-Za-z._-]+$') {
+            # Keep CI usable on runners without hosted-image metadata.
+            $image = "unknown-$env:GITHUB_RUN_ID"
+            Write-Warning "Missing or unexpected ImageVersion; using a run-scoped cache key"
+          }
+          "pin=$pin" >> $env:GITHUB_OUTPUT
+          "image=$image" >> $env:GITHUB_OUTPUT
+          Write-Host "vcpkg baseline: $pin; runner image: $image"
+
+      # Both configurations use the same x64-windows package graph (Debug and
+      # Release). Restore one stable cache instead of creating one per job/run.
+      # Older run-specific caches remain valid fallback seeds; vcpkg verifies ABI.
       - name: Restore vcpkg binary cache
+        id: vcpkg_binary_cache
         if: runner.os == 'Windows'
         uses: actions/cache/restore@v5
         with:
           path: ${{ github.workspace }}/.vcpkg-binary-cache
-          key: vcpkg-binary-windows-x64-504152f3f2a9fc3290c4214d05ff641be2c9b4c1-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.build_type }}
+          key: vcpkg-binary-windows-x64-${{ steps.vcpkg_identity.outputs.pin }}-${{ hashFiles('vcpkg.json') }}-image-${{ steps.vcpkg_identity.outputs.image }}
           restore-keys: |
-            vcpkg-binary-windows-x64-504152f3f2a9fc3290c4214d05ff641be2c9b4c1-${{ hashFiles('vcpkg.json') }}-
+            vcpkg-binary-windows-x64-${{ steps.vcpkg_identity.outputs.pin }}-${{ hashFiles('vcpkg.json') }}-
 
-      # Keep vcpkg's pinned bootstrap binary and downloaded build tools across runs.
-      # A cache miss still bootstraps normally; the checked-out port tree stays pinned.
+      # Keep the pinned bootstrap executable and downloaded build tools.
       - name: Restore pinned vcpkg tool and downloads
         id: vcpkg_tool_cache
         if: runner.os == 'Windows'
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: |
             C:/vcpkg/vcpkg.exe
             C:/vcpkg/downloads
-          key: vcpkg-tool-downloads-windows-504152f3f2a9fc3290c4214d05ff641be2c9b4c1-v1
+          key: vcpkg-tool-downloads-windows-${{ steps.vcpkg_identity.outputs.pin }}-v1
 
       - name: Pin vcpkg tool and configure binary cache
         if: runner.os == 'Windows'
@@ -89,9 +114,10 @@ jobs:
           # Persist its cache configuration into the subsequent Configure Windows step.
           "VCPKG_BINARY_SOURCES=$env:VCPKG_BINARY_SOURCES" >> $env:GITHUB_ENV
           Write-Host "vcpkg binary cache: $binaryCache"
-          git -C $vcpkgRoot fetch --depth=1 origin 504152f3f2a9fc3290c4214d05ff641be2c9b4c1
+          $pin = "${{ steps.vcpkg_identity.outputs.pin }}"
+          git -C $vcpkgRoot fetch --depth=1 origin $pin
           if ($LASTEXITCODE -ne 0) { throw "vcpkg pin fetch failed" }
-          git -C $vcpkgRoot checkout --detach 504152f3f2a9fc3290c4214d05ff641be2c9b4c1
+          git -C $vcpkgRoot checkout --detach $pin
           if ($LASTEXITCODE -ne 0) { throw "vcpkg pin checkout failed" }
           $vcpkgExe = Join-Path $vcpkgRoot 'vcpkg.exe'
           if ("${{ steps.vcpkg_tool_cache.outputs.cache-hit }}" -eq "true" -and (Test-Path $vcpkgExe)) {
@@ -114,16 +140,27 @@ jobs:
           -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
           -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
 
-      # Save after CMake's manifest installation, including newly built packages.
+      # Publish once, only after a successful install on a cache miss. Saving
+      # from the Release job avoids two uploads of identical package archives.
+      # Cache scopes are enforced by GitHub: fork PRs cannot seed master caches.
       - name: Save vcpkg binary cache
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.build_type == 'Release' && steps.vcpkg_binary_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: ${{ github.workspace }}/.vcpkg-binary-cache
-          key: vcpkg-binary-windows-x64-504152f3f2a9fc3290c4214d05ff641be2c9b4c1-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.build_type }}
+          key: ${{ steps.vcpkg_binary_cache.outputs.cache-primary-key }}
+
+      - name: Save pinned vcpkg tool and downloads
+        if: runner.os == 'Windows' && matrix.build_type == 'Release' && steps.vcpkg_tool_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            C:/vcpkg/vcpkg.exe
+            C:/vcpkg/downloads
+          key: ${{ steps.vcpkg_tool_cache.outputs.cache-primary-key }}
 
       - name: Build
-        run: cmake --build build --config ${{ matrix.build_type }} --parallel 2
+        run: cmake --build build --config ${{ matrix.build_type }} --parallel 4
 
       - name: Collect Linux binary provenance and package copyright
         if: runner.os == 'Linux'
@@ -154,7 +191,7 @@ jobs:
               exit 1
             fi
             mkdir -p /tmp/pingu-license-pkgs/"$pkg"
-            (cd /tmp/pingu-license-pkgs/"$pkg" && apt-get download "$pkg=$ver")
+            (cd /tmp/pingu-license-pkgs/"$pkg" && apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 download "$pkg=$ver")
             deb="$(find /tmp/pingu-license-pkgs/"$pkg" -maxdepth 1 -name '*.deb' -print -quit)"
             dpkg-deb -x "$deb" /tmp/pingu-license-pkgs/"$pkg"/extracted
             notice="/tmp/pingu-license-pkgs/$pkg/extracted/usr/share/doc/$pkg/copyright"
