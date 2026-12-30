@@ -13,7 +13,7 @@
 class XmlParser
 {
 	public:
-		void Init(const char* path, GLuint firstTextureID);
+		bool Init(const char* path, GLuint firstTextureID);
 		void CreateModels(pugi::xml_node node, std::vector<Model>& modelLights, std::vector<Model>& modelObjects);
 
 		pugi::xml_node scene;

@@ -1,4 +1,28 @@
 #include "CollisionManager.h"
+#include <cstddef>
+
+namespace
+{
+	// Preserve the existing one-sided separation rule and bounding-sphere approximation.
+	void Separate(glm::vec3& position, const glm::vec3& otherPosition, float distanceToSeparate)
+	{
+		const glm::vec3 displacement = position - otherPosition;
+		const float distance = glm::length(displacement);
+		if (distance >= distanceToSeparate)
+			return;
+
+		// Coincident centers have no unique separation direction.
+		const glm::vec3 direction = distance > 0.0f
+			? displacement / distance
+			: glm::vec3(1.0f, 0.0f, 0.0f);
+		position = otherPosition + direction * distanceToSeparate;
+	}
+
+	float Radius(const glm::vec3& scale)
+	{
+		return Utils::Get3DObjectLongestSide(scale.x, scale.y, scale.z) / 2.0f;
+	}
+}
 
 void CollisionManager::Uncollide(std::vector<Mesh>& meshObjects, std::vector<Model>& modelObjects)
 {
@@ -10,96 +34,30 @@ void CollisionManager::Uncollide(std::vector<Mesh>& meshObjects, std::vector<Mod
 
 void CollisionManager::UncollideMeshToMesh(std::vector<Mesh>& meshObjects)
 {
-	for (int i = 0; i < meshObjects.size() - 1; i++)
-	{
-		for (int j = i + 1; j < meshObjects.size(); j++)
-		{
-			float firstRadius = Utils::Get3DObjectLongestSide(meshObjects[i].scale.x, meshObjects[i].scale.y, meshObjects[i].scale.z) / 2;
-			float secondRadius = Utils::Get3DObjectLongestSide(meshObjects[j].scale.x, meshObjects[j].scale.y, meshObjects[j].scale.z) / 2;
-
-			float distance = glm::sqrt(
-				glm::pow((meshObjects[i].position.x - meshObjects[j].position.x), 2) +
-				glm::pow((meshObjects[i].position.y - meshObjects[j].position.y), 2) +
-				glm::pow((meshObjects[i].position.z - meshObjects[j].position.z), 2));
-
-			if (distance <= firstRadius + secondRadius)
-			{
-				meshObjects[i].position.x = meshObjects[j].position.x + secondRadius + firstRadius;
-				meshObjects[i].position.y = meshObjects[j].position.y + secondRadius + firstRadius;
-				meshObjects[i].position.z = meshObjects[j].position.z + secondRadius + firstRadius;
-			}
-		}
-	}
+	for (std::size_t i = 0; i < meshObjects.size(); ++i)
+		for (std::size_t j = i + 1; j < meshObjects.size(); ++j)
+			Separate(meshObjects[i].position, meshObjects[j].position,
+				Radius(meshObjects[i].scale) + Radius(meshObjects[j].scale));
 }
 
 void CollisionManager::UncollideModelToModel(std::vector<Model>& modelObjects)
 {
-	for (int i = 0; i < modelObjects.size() - 1; i++)
-	{
-		for (int j = i + 1; j < modelObjects.size(); j++)
-		{
-			float firstRadius = Utils::Get3DObjectLongestSide(modelObjects[i].scale.x, modelObjects[i].scale.y, modelObjects[i].scale.z) / 2;
-			float secondRadius = Utils::Get3DObjectLongestSide(modelObjects[j].scale.x, modelObjects[j].scale.y, modelObjects[j].scale.z) / 2;
-
-			float distance = glm::sqrt(
-				glm::pow((modelObjects[i].position.x - modelObjects[j].position.x), 2) +
-				glm::pow((modelObjects[i].position.y - modelObjects[j].position.y), 2) +
-				glm::pow((modelObjects[i].position.z - modelObjects[j].position.z), 2));
-
-			if (distance <= firstRadius + secondRadius)
-			{
-				modelObjects[i].position.x = modelObjects[j].position.x + secondRadius + firstRadius;
-				modelObjects[i].position.y = modelObjects[j].position.y + secondRadius + firstRadius;
-				modelObjects[i].position.z = modelObjects[j].position.z + secondRadius + firstRadius;
-			}
-		}
-	}
+	for (std::size_t i = 0; i < modelObjects.size(); ++i)
+		for (std::size_t j = i + 1; j < modelObjects.size(); ++j)
+			Separate(modelObjects[i].position, modelObjects[j].position,
+				Radius(modelObjects[i].scale) + Radius(modelObjects[j].scale));
 }
 
 void CollisionManager::UncollideMeshToModel(std::vector<Mesh>& meshObjects, std::vector<Model>& modelObjects)
 {
-	for (int i = 0; i < meshObjects.size(); i++)
-	{
-		for (int j = 0; j < modelObjects.size(); j++)
-		{
-			float firstRadius = Utils::Get3DObjectLongestSide(meshObjects[i].scale.x, meshObjects[i].scale.y, meshObjects[i].scale.z) / 2;
-			float secondRadius = Utils::Get3DObjectLongestSide(modelObjects[j].scale.x, modelObjects[j].scale.y, modelObjects[j].scale.z) / 2;
-
-			float distance = glm::sqrt(
-				glm::pow((meshObjects[i].position.x - modelObjects[j].position.x), 2) +
-				glm::pow((meshObjects[i].position.y - modelObjects[j].position.y), 2) +
-				glm::pow((meshObjects[i].position.z - modelObjects[j].position.z), 2));
-
-			if (distance <= firstRadius + secondRadius)
-			{
-				meshObjects[i].position.x = modelObjects[j].position.x + secondRadius + firstRadius;
-				meshObjects[i].position.y = modelObjects[j].position.y + secondRadius + firstRadius;
-				meshObjects[i].position.z = modelObjects[j].position.z + secondRadius + firstRadius;
-			}
-		}
-	}
+	for (Mesh& mesh : meshObjects)
+		for (const Model& model : modelObjects)
+			Separate(mesh.position, model.position, Radius(mesh.scale) + Radius(model.scale));
 }
 
 void CollisionManager::UncollideModelToMesh(std::vector<Model>& modelObjects, std::vector<Mesh>& meshObjects)
 {
-	for (int i = 0; i < modelObjects.size(); i++)
-	{
-		for (int j = 0; j < meshObjects.size(); j++)
-		{
-			float firstRadius = Utils::Get3DObjectLongestSide(modelObjects[i].scale.x, modelObjects[i].scale.y, modelObjects[i].scale.z) / 2;
-			float secondRadius = Utils::Get3DObjectLongestSide(meshObjects[j].scale.x, meshObjects[j].scale.y, meshObjects[j].scale.z) / 2;
-
-			float distance = glm::sqrt(
-				glm::pow((modelObjects[i].position.x - meshObjects[j].position.x), 2) +
-				glm::pow((modelObjects[i].position.y - meshObjects[j].position.y), 2) +
-				glm::pow((modelObjects[i].position.z - meshObjects[j].position.z), 2));
-
-			if (distance <= firstRadius + secondRadius)
-			{
-				modelObjects[i].position.x = meshObjects[j].position.x + secondRadius + firstRadius;
-				modelObjects[i].position.y = meshObjects[j].position.y + secondRadius + firstRadius;
-				modelObjects[i].position.z = meshObjects[j].position.z + secondRadius + firstRadius;
-			}
-		}
-	}
+	for (Model& model : modelObjects)
+		for (const Mesh& mesh : meshObjects)
+			Separate(model.position, mesh.position, Radius(model.scale) + Radius(mesh.scale));
 }

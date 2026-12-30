@@ -1,4 +1,5 @@
 #include "Utils.h"
+#include <random>
 
 // Data for a triangle
 std::vector<VertexStruct> Utils::triangleVertices =
@@ -205,6 +206,11 @@ float Utils::Get3DObjectLongestSide(float x, float y, float z)
 
 float Utils::GetRandomFloat(float left, float right)
 {
-	srand(static_cast<unsigned>(time(0)));
-	return left + static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / (right - left)));
+	// Each thread seeds its generator once; equal bounds require no RNG call.
+	if (left == right)
+		return left;
+	thread_local std::mt19937 generator(std::random_device{}());
+	std::uniform_real_distribution<float> distribution(
+		left < right ? left : right, left < right ? right : left);
+	return distribution(generator);
 }

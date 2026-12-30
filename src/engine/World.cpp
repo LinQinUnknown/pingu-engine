@@ -1,6 +1,6 @@
 #include "World.h"
 
-void World::Init(GLFWwindow* window)
+bool World::Init(GLFWwindow* window)
 {
 	//ScriptingSystem::CallFunctionByName("src/scripts/hello.lua", "Init");
 
@@ -19,6 +19,10 @@ void World::Init(GLFWwindow* window)
 	{
 		{ "texture_diffuse", "resources/textures/noise.png" }
 	};
+
+	// Validate the scene before allocating GPU resources.
+	if (!parser.Init("src/xml/scene.xml", static_cast<GLuint>(defaultTexture.size() + noiseTexture.size())))
+		return false;
 
 	// Create shaders
 	lightShader.Create("src/shaders/light.vert", "src/shaders/light.frag");
@@ -43,14 +47,19 @@ void World::Init(GLFWwindow* window)
 	meshObjects[1].CreateTextures(objectShader.id, meshObjects[0].textures.size(), GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT);
 
 	// Create models
-	parser.Init("src/xml/scene.xml", meshObjects[0].textures.size() + meshObjects[1].textures.size()); // Parse XML
 	parser.CreateModels(parser.scene, modelLights, modelObjects); // Initialize models from the XML
+	if (modelLights.empty())
+	{
+		std::cerr << "ERROR: Scene requires at least one light." << std::endl;
+		return false;
+	}
 
 	// Initialize GUI
 	GuiDrawer::Init(window);
 
 	// Enable backface culling
 	Culler::BackFaceCulling();
+	return true;
 }
 
 void World::End()
@@ -58,18 +67,18 @@ void World::End()
 	GuiDrawer::End();
 	//particleSystem.End();
 
-	for (Mesh meshObject : meshObjects)
+	for (Mesh& meshObject : meshObjects)
 	{
 		meshObject.DeleteBuffers(); // Delete buffers
 		meshObject.DeleteTextures(); // Delete textures
 	}
 
-	for (Model modelLight : modelLights)
+	for (Model& modelLight : modelLights)
 	{
 		modelLight.DeleteBuffers(); // Delete buffers
 		modelLight.DeleteTextures(); // Delete textures
 	}
-	for (Model modelObject : modelObjects)
+	for (Model& modelObject : modelObjects)
 	{
 		modelObject.DeleteBuffers(); // Delete buffers
 		modelObject.DeleteTextures(); // Delete textures
@@ -216,6 +225,7 @@ void World::Run(GLFWwindow* window)
 
 void World::ReloadModels()
 {
-	parser.Init("src/xml/scene.xml", meshObjects[0].textures.size() + meshObjects[1].textures.size()); // Parse XML
+	if (!parser.Init("src/xml/scene.xml", meshObjects[0].textures.size() + meshObjects[1].textures.size()))
+		return;
 	parser.CreateModels(parser.scene, modelLights, modelObjects); // Initialize models from the XML
 }

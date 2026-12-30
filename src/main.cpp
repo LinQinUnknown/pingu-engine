@@ -25,7 +25,11 @@ int main(int argc, char** argv)
 	Engine::EnableVsync(true); // Enable vertical synchronization
 
 	World world; // Create world object
-	world.Init(window); // Create prerequisites
+	if (!world.Init(window)) // Create prerequisites
+	{
+		Engine::End(window); // Destroy the context and release its GPU resources.
+		return 4;
+	}
 	world.Run(window); // Run main loop
 	world.End(); // Terminate prerequisites
 
