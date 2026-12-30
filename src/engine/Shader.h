@@ -18,7 +18,8 @@ class Shader
 		GLuint id;
 		glm::mat4 view, projection;
 	private:
-		int CheckErrors(GLuint shader, const char* type);
+		enum class ObjectType { Vertex, Fragment, Program };
+		int CheckErrors(GLuint object, ObjectType type);
 
 		std::string vertexShaderPath, fragmentShaderPath;
 };
