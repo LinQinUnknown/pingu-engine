@@ -41,21 +41,23 @@ set(VENDORED_SOURCES
     deps/src/stb.c
 )
 
-add_executable(pingu-engine src/main.cpp ${ENGINE_SOURCES} ${VENDORED_SOURCES})
+add_library(pingu-core OBJECT ${ENGINE_SOURCES} ${VENDORED_SOURCES})
+add_executable(pingu-engine src/main.cpp)
+target_link_libraries(pingu-engine PRIVATE pingu-core)
 if(WIN32)
     target_sources(pingu-engine PRIVATE vs/PinguEngine.rc)
     target_include_directories(pingu-engine PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/vs")
 endif()
-target_include_directories(pingu-engine PRIVATE
+target_include_directories(pingu-core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}/deps/include"
 )
-target_link_libraries(pingu-engine PRIVATE OpenGL::GL)
+target_link_libraries(pingu-core PUBLIC OpenGL::GL)
 if(WIN32)
-    target_link_libraries(pingu-engine PRIVATE glfw assimp::assimp ${LUA_LIBRARIES})
-    target_include_directories(pingu-engine PRIVATE ${LUA_INCLUDE_DIR})
+    target_link_libraries(pingu-core PUBLIC glfw assimp::assimp ${LUA_LIBRARIES})
+    target_include_directories(pingu-core PUBLIC ${LUA_INCLUDE_DIR})
 else()
-    target_link_libraries(pingu-engine PRIVATE
+    target_link_libraries(pingu-core PUBLIC
         "${VENDORED_LINUX_LIB}/libglfw.so.3"
         "${VENDORED_LINUX_LIB}/libassimp.so.5"
         "${VENDORED_LINUX_LIB}/liblua5.4.so.0")
@@ -117,4 +119,11 @@ if(WIN32)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             ${_runtime_dlls} "$<TARGET_FILE_DIR:pingu-engine>"
         COMMAND_EXPAND_LISTS VERBATIM)
+endif()
+
+
+option(BUILD_TESTING "Build regression tests" OFF)
+if(BUILD_TESTING)
+    enable_testing()
+    add_subdirectory(tests)
 endif()
