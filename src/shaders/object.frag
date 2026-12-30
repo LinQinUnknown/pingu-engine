@@ -52,14 +52,14 @@ void main()
 	float diff = max(dot(outNormal, lightDirection), 0.0f);
 	vec3 diffuse = diff * material.diffuse;
 
-	vec3 viewDirection = normalize(camPos - objPos); // Calculate vector of view direction
-	// Reflection direction is tangent to light direction and is calculated depending on the direction of normal vector
-	vec3 reflectionDirection = reflect(-lightDirection, outNormal);
-	/* Calculate cos between view direction and light reflection.
-	   Take the maximum between this and 0.
-	   Raise the result to the power of 8 (or choose any other constant),
-	   the higher the power is the more focused the specular light is. */
-	float spec = pow(max(dot(viewDirection, reflectionDirection), 0.0f), material.shininess);
+	// Specular highlights are only possible when the light illuminates this surface.
+	float spec = 0.0f;
+	if (diff > 0.0f)
+	{
+		vec3 viewDirection = normalize(camPos - objPos);
+		vec3 reflectionDirection = reflect(-lightDirection, outNormal);
+		spec = pow(max(dot(viewDirection, reflectionDirection), 0.0f), material.shininess);
+	}
 	vec3 specular = spec * material.specular;
 
 	vec3 phong = ambient + diffuse + specular;
