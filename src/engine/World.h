@@ -19,6 +19,7 @@
 
 class World
 {
+	friend struct RegressionAccess;
 	public:
 		bool Init(GLFWwindow* window);
 		void End();

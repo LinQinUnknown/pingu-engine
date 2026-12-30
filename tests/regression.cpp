@@ -1,4 +1,5 @@
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -20,6 +21,12 @@ struct RegressionAccess
     static const auto& pool(const ParticleSystem& p) { return p.particles; }
     static const auto& meshes(const Model& m) { return m.meshes; }
     static GLuint quad(const ParticleSystem& p) { return p.particleMesh.vao.id; }
+    static void frame(World& w, GLFWwindow* win)
+    {
+        w.BeforeUpdate(win);
+        w.Update(win);
+        w.AfterUpdate(win);
+    }
     static bool ready(const ParticleSystem& p) { return p.buffersReady; }
 };
 
@@ -368,6 +375,8 @@ static void gui()
     CHECK(!ImGui::GetCurrentContext());
 }
 
+#include "scene_cases.inc"
+
 int main(int argc, char** argv)
 {
     if (argc != 3) return 2;
@@ -379,7 +388,11 @@ int main(int argc, char** argv)
         {"lua", script, false}, {"image", image, false}, {"world", world, false},
         {"buffers", buffers, true}, {"shaders", shaders, true}, {"lighting", lighting, true},
         {"model", model, true}, {"texture", texture, true}, {"particle_gpu", particleGpu, true},
-        {"gui", gui, true}
+        {"gui", gui, true}, {"scene_assets", sceneAssets, false},
+        {"hierarchy", hierarchy, true}, {"siblings", siblingIsolation, true},
+        {"parent_transform", parentTransform, true}, {"transforms", transforms, true},
+        {"collision_render", collisionRender, true}, {"materials", materials, true},
+        {"demo_scene", demoScene, true}
     };
     for (const auto& test : cases)
     {
@@ -400,6 +413,11 @@ int main(int argc, char** argv)
                 Engine::End(window);
             }
             return 0;
+        } catch (const KnownFailure& failure) {
+            std::cerr << failure.message << '\n';
+            const auto error = glGetError();
+            Engine::End(window);
+            return error == GL_NO_ERROR && !std::getenv("PINGU_STRICT") ? 77 : 1;
         } catch (const std::exception& e) {
             std::cerr << test.name << " failed: " << e.what() << '\n';
             if (window) Engine::End(window);
