@@ -60,9 +60,9 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: ${{ github.workspace }}/.vcpkg-binary-cache
-          key: vcpkg-binary-windows-x64-0c2a9ace1964b818b15f7ae50ba1c42404918a7b-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.build_type }}
+          key: vcpkg-binary-windows-x64-504152f3f2a9fc3290c4214d05ff641be2c9b4c1-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.build_type }}
           restore-keys: |
-            vcpkg-binary-windows-x64-0c2a9ace1964b818b15f7ae50ba1c42404918a7b-${{ hashFiles('vcpkg.json') }}-
+            vcpkg-binary-windows-x64-504152f3f2a9fc3290c4214d05ff641be2c9b4c1-${{ hashFiles('vcpkg.json') }}-
 
       # Keep vcpkg's pinned bootstrap binary and downloaded build tools across runs.
       # A cache miss still bootstraps normally; the checked-out port tree stays pinned.
@@ -74,7 +74,7 @@ jobs:
           path: |
             C:/vcpkg/vcpkg.exe
             C:/vcpkg/downloads
-          key: vcpkg-tool-downloads-windows-0c2a9ace1964b818b15f7ae50ba1c42404918a7b-v1
+          key: vcpkg-tool-downloads-windows-504152f3f2a9fc3290c4214d05ff641be2c9b4c1-v1
 
       - name: Pin vcpkg tool and configure binary cache
         if: runner.os == 'Windows'
@@ -89,9 +89,9 @@ jobs:
           # Persist its cache configuration into the subsequent Configure Windows step.
           "VCPKG_BINARY_SOURCES=$env:VCPKG_BINARY_SOURCES" >> $env:GITHUB_ENV
           Write-Host "vcpkg binary cache: $binaryCache"
-          git -C $vcpkgRoot fetch --depth=1 origin 0c2a9ace1964b818b15f7ae50ba1c42404918a7b
+          git -C $vcpkgRoot fetch --depth=1 origin 504152f3f2a9fc3290c4214d05ff641be2c9b4c1
           if ($LASTEXITCODE -ne 0) { throw "vcpkg pin fetch failed" }
-          git -C $vcpkgRoot checkout --detach 0c2a9ace1964b818b15f7ae50ba1c42404918a7b
+          git -C $vcpkgRoot checkout --detach 504152f3f2a9fc3290c4214d05ff641be2c9b4c1
           if ($LASTEXITCODE -ne 0) { throw "vcpkg pin checkout failed" }
           $vcpkgExe = Join-Path $vcpkgRoot 'vcpkg.exe'
           if ("${{ steps.vcpkg_tool_cache.outputs.cache-hit }}" -eq "true" -and (Test-Path $vcpkgExe)) {
@@ -120,7 +120,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: ${{ github.workspace }}/.vcpkg-binary-cache
-          key: vcpkg-binary-windows-x64-0c2a9ace1964b818b15f7ae50ba1c42404918a7b-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.build_type }}
+          key: vcpkg-binary-windows-x64-504152f3f2a9fc3290c4214d05ff641be2c9b4c1-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.build_type }}
 
       - name: Build
         run: cmake --build build --config ${{ matrix.build_type }} --parallel 2
