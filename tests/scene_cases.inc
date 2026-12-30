@@ -1,0 +1,274 @@
+// Each case has an isolated CTest working directory. Use small real OBJ/XML
+// fixtures for exact expectations and the bundled demo for end-to-end startup.
+struct KnownFailure { const char* message; };
+
+static void triangleFixture()
+{
+    writeFile("tiny.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
+}
+
+static std::string entity(const std::string& tag, int x, const std::string& children = "",
+                          int scale = 1, int angle = 0)
+{
+    return "<" + tag + " modelPath=\"tiny.obj\"><position x=\"" + std::to_string(x) +
+        "\" y=\"0\" z=\"0\"/><rotation x=\"0\" y=\"0\" z=\"" + std::to_string(angle) +
+        "\"/><scale x=\"" + std::to_string(scale) + "\" y=\"1\" z=\"1\"/>"
+        "<color r=\"0.25\" g=\"0.5\" b=\"1\"/><children>" + children + "</children></" + tag + ">";
+}
+
+struct SceneFixture
+{
+    std::vector<Model> lights, objects;
+    void load(const std::string& xml)
+    {
+        triangleFixture();
+        writeFile("fixture.xml", "<scene>" + xml + "</scene>");
+        XmlParser parser;
+        CHECK(parser.Init("fixture.xml", 0));
+        parser.CreateModels(parser.scene, lights, objects);
+        for (const auto* group : {&lights, &objects})
+            for (const auto& model : *group)
+            {
+                const auto& meshes = RegressionAccess::meshes(model);
+                CHECK(meshes.size() == 1 && meshes.front().indices.size() == 3);
+                CHECK(model.color == glm::vec3(0.25f, 0.5f, 1));
+            }
+    }
+    ~SceneFixture()
+    {
+        for (auto* group : {&lights, &objects})
+            for (auto& model : *group) model.DeleteBuffers();
+    }
+};
+
+static void sceneAssets()
+{
+    XmlParser parser;
+    CHECK(parser.Init(asset("src/xml/scene.xml").c_str(), 0));
+    int lights = 0, objects = 0, mapped = 0;
+    for (auto node : parser.scene.children())
+    {
+        const std::string tag = node.name();
+        CHECK(tag == "light" || tag == "object");
+        if (tag == "light") ++lights;
+        else ++objects;
+        const auto path = root / node.attribute("modelPath").value();
+        CHECK(fs::is_regular_file(path));
+        Assimp::Importer importer;
+        const auto* scene = importer.ReadFile(path.string(), aiProcess_Triangulate | aiProcess_GenNormals);
+        CHECK(scene && scene->mRootNode && scene->mNumMeshes > 0);
+        const std::string directory = node.attribute("texturePath").value();
+        bool found = false;
+        for (unsigned i = 0; i < scene->mNumMeshes; ++i)
+        {
+            const auto* mesh = scene->mMeshes[i];
+            CHECK(mesh->HasNormals() && mesh->mNumFaces > 0);
+            CHECK(mesh->mMaterialIndex < scene->mNumMaterials);
+            const auto* material = scene->mMaterials[mesh->mMaterialIndex];
+            for (unsigned j = 0; j < material->GetTextureCount(aiTextureType_DIFFUSE); ++j)
+            {
+                aiString name;
+                CHECK(material->GetTexture(aiTextureType_DIFFUSE, j, &name) == AI_SUCCESS);
+                int w, h, channels;
+                auto file = root / directory / name.C_Str();
+                CHECK(stbi_info(file.string().c_str(), &w, &h, &channels));
+                CHECK(w > 0 && h > 0);
+                found = true;
+            }
+        }
+        if (!directory.empty()) { CHECK(found); ++mapped; }
+    }
+    CHECK(lights == 1 && objects == 3 && mapped == 2);
+}
+
+static void hierarchy()
+{
+    SceneFixture scene;
+    scene.load(entity("light", -4) + entity("object", 10,
+        entity("object", 2, entity("object", 3))) + entity("object", -7));
+    CHECK(scene.lights.size() == 1 && scene.objects.size() == 4);
+    CHECK(scene.lights[0].position.x == -4);
+    const int expected[] = {10, 12, 15, -7};
+    for (int i = 0; i < 4; ++i)
+    {
+        const auto& model = scene.objects[i];
+        CHECK(model.position == glm::vec3(expected[i], 0, 0));
+        CHECK(RegressionAccess::meshes(model).front().position == model.position);
+    }
+}
+
+static void siblingIsolation()
+{
+    SceneFixture scene;
+    scene.load(entity("object", 10, entity("object", 2, entity("object", 3)) + entity("object", 5)));
+    CHECK(scene.objects.size() == 4);
+    CHECK(scene.objects[0].position.x == 10 && scene.objects[1].position.x == 12);
+    CHECK(scene.objects[2].position.x == 15);
+    const auto actual = scene.objects[3].position;
+    if (actual == glm::vec3(17, 0, 0))
+        throw KnownFailure{"#30 sibling inherited previous branch (x=17 instead of 15)"};
+    CHECK(actual == glm::vec3(15, 0, 0));
+}
+
+static void parentTransform()
+{
+    SceneFixture scene;
+    scene.load(entity("object", 10, entity("object", 2), 3, 90));
+    CHECK(scene.objects.size() == 2);
+    const auto& child = scene.objects[1];
+    CHECK(child.scale == glm::vec3(3, 1, 1));
+    CHECK(child.rotation.z == 90);
+    if (child.position == glm::vec3(12, 0, 0))
+        throw KnownFailure{"#30 parent scale and rotation ignored for child offset"};
+    CHECK(glm::length(child.position - glm::vec3(10, 6, 0)) < 1e-4f);
+}
+
+static glm::mat4 drawnMatrix(Model& model, Shader& shader)
+{
+    shader.Use();
+    shader.InitMatrices(glm::mat4(1), glm::mat4(1));
+    model.Draw(shader.id);
+    const auto location = glGetUniformLocation(shader.id, "model");
+    CHECK(location >= 0);
+    glm::mat4 result(0);
+    glGetUniformfv(shader.id, location, glm::value_ptr(result));
+    CHECK(glGetError() == GL_NO_ERROR);
+    return result;
+}
+
+static void transforms()
+{
+    SceneFixture scene;
+    scene.load(entity("object", 4, "", 3, 90));
+    CHECK(scene.objects.size() == 1);
+    Shader shader;
+    objectShader(shader);
+    auto matrix = drawnMatrix(scene.objects.front(), shader);
+    CHECK(glm::length(matrix * glm::vec4(1, 0, 0, 1) - glm::vec4(4, 3, 0, 1)) < 1e-4f);
+    CHECK(glm::length(matrix * glm::vec4(0, 1, 0, 0) - glm::vec4(-1, 0, 0, 0)) < 1e-4f);
+    shader.Delete();
+}
+
+static void collisionRender()
+{
+    SceneFixture scene;
+    scene.load(entity("object", 0, "", 4) + entity("object", 1, "", 2));
+    CHECK(scene.objects.size() == 2);
+    Shader shader;
+    objectShader(shader);
+    auto& first = scene.objects.front();
+    CHECK(drawnMatrix(first, shader)[3].x == 0);
+    std::vector<Mesh> meshes;
+    CollisionManager::Uncollide(meshes, scene.objects);
+    CHECK(first.position == glm::vec3(-2, 0, 0));
+    const auto actual = glm::vec3(drawnMatrix(first, shader)[3]);
+    shader.Delete();
+    if (actual == glm::vec3(0))
+        throw KnownFailure{"#30 collision moved model to x=-2 but shader still receives x=0"};
+    CHECK(actual == first.position);
+}
+
+static void materials()
+{
+    Shader s;
+    objectShader(s);
+    s.Use();
+    auto uniform = [&](const char* name, glm::vec3 expected) {
+        GLint location = glGetUniformLocation(s.id, name);
+        CHECK(location >= 0);
+        glm::vec3 actual;
+        glGetUniformfv(s.id, location, glm::value_ptr(actual));
+        CHECK(actual == expected);
+    };
+    for (float v : {0.25f, 0.75f})
+    {
+        glm::vec3 ambient(v, 0, 0), diffuse(0, v, 0), specular(0, 0, v);
+        s.InitMaterial({1,2,3}, {1,1,1}, {4,5,6}, ambient, diffuse, specular, 32 * v);
+        uniform("material.ambient", ambient);
+        uniform("material.diffuse", diffuse);
+        uniform("material.specular", specular);
+        uniform("camPos", {4,5,6});
+        uniform("lightPos", {1,2,3});
+        GLint location = glGetUniformLocation(s.id, "material.shininess");
+        CHECK(location >= 0);
+        float exponent = 0;
+        glGetUniformfv(s.id, location, &exponent);
+        CHECK(exponent == 32 * v);
+    }
+    s.Delete();
+}
+
+static void demoScene()
+{
+    // Do not write imgui.ini or fixtures to the checkout.
+    for (const auto& source : {"src/shaders", "src/xml", "resources"})
+    {
+        fs::create_directories(source);
+        fs::copy(root / source, source, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    }
+    World world;
+    CHECK(world.Init(window));
+    const GLenum startup = glGetError();
+    CHECK(startup == GL_NO_ERROR || startup == GL_INVALID_OPERATION);
+    CHECK(glGetError() == GL_NO_ERROR);
+    CHECK(world.modelLights.size() == 1 && world.modelObjects.size() == 3);
+    for (const auto* group : {&world.modelLights, &world.modelObjects})
+        for (const auto& model : *group)
+            CHECK(!RegressionAccess::meshes(model).empty());
+    CHECK(world.modelLights[0].position == glm::vec3(-2, 2, -6));
+    CHECK(world.modelObjects[2].rotation.x == -90);
+    CHECK(world.modelObjects[2].scale == glm::vec3(0.1f));
+    for (int i : {1, 2})
+    {
+        const auto& mesh = RegressionAccess::meshes(world.modelObjects[i]).front();
+        CHECK(!mesh.textures.empty());
+        const auto& map = mesh.textures.front();
+        CHECK(map.type == "texture_diffuse");
+        CHECK(map.path == (i == 1 ? "resources/textures/backpack/diffuse.jpg" :
+                                   "resources/textures/scimitar/diffuse.jpg"));
+    }
+    glEnable(GL_DEPTH_TEST);
+    RegressionAccess::frame(world, window);
+    CHECK(glGetError() == GL_NO_ERROR);
+    CHECK(ImGui::GetDrawData() && ImGui::GetDrawData()->Valid);
+    world.End();
+    CHECK(!ImGui::GetCurrentContext());
+    if (startup == GL_INVALID_OPERATION)
+        throw KnownFailure{"#28 GL_INVALID_OPERATION during textured demo startup"};
+}
+
+static void meshMaterials()
+{
+    writeFile("pair.mtl", "newmtl red\nmap_Kd red.ppm\nnewmtl blue\nmap_Kd blue.ppm\n");
+    writeFile("pair.obj", "mtllib pair.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 1 1 0\n"
+              "o first\nusemtl red\nf 1 2 3\no second\nusemtl blue\nf 2 4 3\n");
+    writeFile("red.ppm", "P6\n4 1\n255\nr00r00r00r00");
+    writeFile("blue.ppm", "P6\n4 1\n255\n00b00b00b00b");
+    Shader s;
+    objectShader(s);
+    s.Use();
+    Model parent{}, model{};
+    parent.position = parent.rotation = glm::vec3(0);
+    parent.scale = glm::vec3(1);
+    model.Import(parent, "pair.obj", "./", glm::vec3(0), glm::vec3(0), glm::vec3(1), glm::vec3(1));
+    const auto& meshes = RegressionAccess::meshes(model);
+    CHECK(meshes.size() == 2);
+    // Isolate map assignment from #28 by supplying the program and reserving names.
+    GLuint names[2];
+    glGenTextures(2, names);
+    RegressionAccess::setProgram(model, s.id);
+    model.CreateTextures(names[0]);
+    const auto& first = meshes[0].textures;
+    const auto& second = meshes[1].textures;
+    CHECK(!first.empty() && !second.empty());
+    CHECK(fs::path(first[0].path).filename() == "red.ppm");
+    const bool same = first.size() == 1 && second.size() == 1 && first[0].path == second[0].path;
+    const bool correct = first.size() == 1 && second.size() == 1 &&
+                         fs::path(second[0].path).filename() == "blue.ppm";
+    model.DeleteBuffers();
+    model.DeleteTextures();
+    glDeleteTextures(2, names);
+    s.Delete();
+    if (same) throw KnownFailure{"#32 both meshes received the first diffuse map"};
+    CHECK(correct);
+}

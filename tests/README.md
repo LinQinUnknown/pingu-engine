@@ -11,7 +11,7 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -C Debug -L gl --outp
 
 On Windows use the existing vcpkg configuration with BUILD_TESTING enabled. Run the CPU command above with the chosen configuration. Enable PINGU_GL_TESTS on a desktop with a suitable driver and run the GL command without Xvfb. See the regression artifacts in Actions for JUnit reports.
 
-Each case runs in its own process and writable directory. Tests use the same object files as the executable. CHECK throws in Debug and Release. The test binary stays outside the release artifacts. RegressionAccess reads private state without changing the engine API.
+Each case runs in its own process and writable directory. Tests use the same object files as the executable. CHECK throws in Debug and Release. The test binary stays outside the release artifacts. RegressionAccess inspects state, invokes one frame and supplies a shader ID for the isolated material test.
 
 | Area | Tested | Remaining |
 |---|---|---|
@@ -19,4 +19,28 @@ Each case runs in its own process and writable directory. Tests use the same obj
 | Files and scripting | Binary reads and errors, XML load and reset, missing scene startup, Lua demo calls, PNG decoding | Full scene validation, reload, Lua errors (#31, #33) |
 | GL | Buffer lifetime, cull state, GLSL failure paths, Phong pixel samples, OBJ import, mipmap upload, particle reuse, ImGui frame | Texture ownership and materials, transparency, GPU leak checks (#28, #29, #32, #35, #37) |
 
-Linux CI uses software rendering. Windows CI runs CPU cases and separately checks DLL loading. The existing compatibility jobs still test packaged outputs. Full interactive scenes, native GPU drivers, performance and leak detection need additional coverage. Related work in #12 and #18.
+Linux CI uses software rendering. Windows CI runs CPU cases and separately checks DLL loading. The existing compatibility jobs still test packaged outputs. Interactive input, native GPU drivers, performance and leak detection need additional coverage. Related work in #12 and #18.
+
+## Scene regressions
+
+* CPU on both platforms checks the demo scene's model files with Assimp and resolves diffuse images through stb. The counts lock in the current demo content. Update these expectations when intentionally changing the demo.
+* Linux GL tests use real XML, OBJ and MTL files. They check nested and sibling transforms, matrix values read back after drawing and collision separation, material uniforms across draws, per-mesh textures, and one hidden demo frame through World initialization, update, GUI and shutdown.
+* The demo case copies assets to its own working directory. Delete the corresponding tests/work directory in the build tree before rerunning after resource removals.
+
+### Reading known failures
+
+Five cases can return 77 for a recognized defect. CTest records them as skipped, never passed. Other mismatches and unexpected remaining GL errors fail normally. With the environment variable PINGU_STRICT set, these reproductions also fail. Once a fix lands, remove the corresponding exception and skip property.
+
+| Case | Current reproduction |
+|---|---|
+| siblings | #30 previous branch changes the sibling's x from 15 to 17 |
+| parent_transform | #30 parent scale and rotation fail to transform child offset |
+| collision_render | #30 shader still receives x=0 after model moves to -2 |
+| demo_scene | GL_INVALID_OPERATION during startup, possibly related to #28. The error flag alone cannot identify its source. Frame and shutdown checks must still succeed. |
+| mesh_materials | #32 both meshes use the first diffuse map instead of separate maps |
+
+Run the strict cases with diagnostics on Linux:
+
+```sh
+PINGU_STRICT=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -L gl -V
+```
