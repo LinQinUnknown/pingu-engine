@@ -21,6 +21,7 @@ struct RegressionAccess
     static const auto& pool(const ParticleSystem& p) { return p.particles; }
     static const auto& meshes(const Model& m) { return m.meshes; }
     static GLuint quad(const ParticleSystem& p) { return p.particleMesh.vao.id; }
+    static void setProgram(Model& model, GLuint id) { model.shaderID = id; }
     static void frame(World& w, GLFWwindow* win)
     {
         w.BeforeUpdate(win);
@@ -392,7 +393,7 @@ int main(int argc, char** argv)
         {"hierarchy", hierarchy, true}, {"siblings", siblingIsolation, true},
         {"parent_transform", parentTransform, true}, {"transforms", transforms, true},
         {"collision_render", collisionRender, true}, {"materials", materials, true},
-        {"demo_scene", demoScene, true}
+        {"demo_scene", demoScene, true}, {"mesh_materials", meshMaterials, true}
     };
     for (const auto& test : cases)
     {
