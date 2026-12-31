@@ -108,6 +108,17 @@ static void inputCallbacks()
     key(window, GLFW_KEY_F5, 0, GLFW_RELEASE, 0);
     const auto size = WindowSystem::Size();
     CHECK(size.width > 0 && size.pixelsX > 0 && size.scaleX > 0);
+    glfwSetWindowSize(window, 126, 84);
+    WindowSystem::Poll(false, false, false);
+    Engine::RefreshViewport();
+    const auto resized = WindowSystem::Size();
+    CHECK(resized.width == 126 && resized.height == 84);
+    CHECK(Engine::resX == resized.pixelsX && Engine::resY == resized.pixelsY);
+    CHECK(std::abs(Engine::aspectRatio - float(resized.pixelsX) / resized.pixelsY) < 1e-5f);
+    WindowSystem::LockCursor(true);
+    CHECK(glfwGetInputMode(window, GLFW_CURSOR) == GLFW_CURSOR_DISABLED);
+    WindowSystem::LockCursor(false);
+    CHECK(glfwGetInputMode(window, GLFW_CURSOR) == GLFW_CURSOR_NORMAL);
     WindowSystem::RequestClose();
     CHECK(WindowSystem::ShouldClose());
     GuiDrawer::End();

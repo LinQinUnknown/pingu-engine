@@ -40,7 +40,8 @@ void InputManager::Unbind(const std::string& action)
 void InputManager::Button(int code, bool down)
 {
     if (down && (!pending.focused || (code < 0 ? captureMouse : captureKeys))) return;
-    if (down ? !pending.keys.insert(code).second : !pending.keys.erase(code)) return;
+    const bool changed = down ? pending.keys.insert(code).second : pending.keys.erase(code) != 0;
+    if (!changed) return;
     for (const auto& entry : bindings)
         if (entry.second.count(code)) Refresh(entry.first);
 }

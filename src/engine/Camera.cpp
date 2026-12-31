@@ -5,6 +5,7 @@
 void Camera::Init(GLuint, GLuint, glm::vec3 position, float fovY, float nearPlane, float farPlane)
 {
     this->position = position;
+    right = glm::normalize(glm::cross(forward, up));
     this->fovY = fovY;
     this->nearPlane = nearPlane;
     this->farPlane = farPlane;

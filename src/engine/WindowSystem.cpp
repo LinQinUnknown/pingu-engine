@@ -147,12 +147,14 @@ InputSnapshot WindowSystem::Poll(bool captureKeys, bool captureMouse, bool photo
         input.ResetContext();
         inPhoto = photo;
     }
-    input.Capture(captureKeys && !photo, captureMouse);
+    // A drag that began in the world stays with the camera until release.
+    const bool locked = glfwGetInputMode(handle, GLFW_CURSOR) == GLFW_CURSOR_DISABLED;
+    input.Capture(captureKeys && !photo, captureMouse && !locked);
     glfwPollEvents();
     auto result = input.Consume();
     const auto size = Size();
     const bool look = result.Down("look") && size.width > 0 && size.height > 0;
-    if (!look || result.Pressed("look")) result.dx = result.dy = 0;
+    if (look != locked || result.Pressed("look")) result.dx = result.dy = 0;
     LockCursor(look);
     return result;
 }
