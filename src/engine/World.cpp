@@ -120,12 +120,13 @@ bool World::Init()
 	meshObjects[1].CreateBuffers(Utils::pyramidVertices, Utils::pyramidIndices, noiseTexture,
 		meshObjects[0], glm::vec3(2.0f, 0.0f, -2.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(1.0f, 1.0f, 1.0f), glm::vec3(0.0f, 1.0f, 1.0f));
 
-	// Create mesh textures
+	// Texture setup writes sampler uniforms to the current program.
+	objectShader.Use();
 	meshObjects[0].CreateTextures(objectShader.id, 0, GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT);
 	meshObjects[1].CreateTextures(objectShader.id, meshObjects[0].textures.size(), GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT);
 
 	// Create models
-	parser.CreateModels(modelLights, modelObjects);
+	parser.CreateModels(modelLights, modelObjects, objectShader.id);
 
 	// Initialize GUI
 	GuiDrawer::Init();

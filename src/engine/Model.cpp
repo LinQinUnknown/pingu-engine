@@ -71,13 +71,13 @@ void Model::Import(Model& parent, std::string modelPath, std::string texturesDir
 }
 
 // Create textures for imported models
-void Model::CreateTextures(GLuint firstTextureID)
+void Model::CreateTextures(GLuint firstTextureID, GLuint program)
 {
     for (GLuint i = 0; i < meshes.size(); i++)
     {
         meshes[i].textures = textures; // Give the parsed textures to each mesh
         // Create texture diffuse, texture specular and texture normal
-        meshes[i].CreateTextures(shaderID, firstTextureID, GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT);
+        meshes[i].CreateTextures(program, firstTextureID, GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT);
     }
 
     nextTextureID = firstTextureID + 1; // Give texture index for the next model

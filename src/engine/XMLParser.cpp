@@ -149,7 +149,7 @@ bool XmlParser::Init(const char* path, GLuint first)
     }
 }
 
-void XmlParser::CreateModels(std::vector<Model>& lights, std::vector<Model>& objects)
+void XmlParser::CreateModels(std::vector<Model>& lights, std::vector<Model>& objects, GLuint program)
 {
     Model origin{};
     origin.position = origin.rotation = glm::vec3(0);
@@ -173,7 +173,7 @@ void XmlParser::CreateModels(std::vector<Model>& lights, std::vector<Model>& obj
         else
         {
             model.Import(origin, mesh.model, mesh.texturePath, model.position, model.rotation, model.scale, model.color);
-            model.CreateTextures(texture);
+            model.CreateTextures(texture, program);
             texture = model.nextTextureID;
         }
     }

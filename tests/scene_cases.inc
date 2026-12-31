@@ -216,6 +216,7 @@ static void ambientScene()
     writeFile("src/xml/scene.xml", "<scene version='2'/>");
     World world;
     CHECK(world.Init());
+    CHECK(glGetError() == GL_NO_ERROR);
     CHECK(world.modelLights.empty() && world.modelObjects.empty());
     RegressionAccess::frame(world);
     const auto program = RegressionAccess::program(world);
@@ -255,8 +256,6 @@ static void demoScene()
     World world;
     CHECK(world.Init());
     CHECK(RegressionAccess::eye(world).z == 0.25f);
-    const GLenum startup = glGetError();
-    CHECK(startup == GL_NO_ERROR || startup == GL_INVALID_OPERATION);
     CHECK(glGetError() == GL_NO_ERROR);
     CHECK(world.modelLights.size() == 1 && world.modelObjects.size() == 3);
     for (const auto* group : {&world.modelLights, &world.modelObjects})
@@ -297,8 +296,6 @@ static void demoScene()
     CHECK(ImGui::GetDrawData() && ImGui::GetDrawData()->Valid);
     world.End();
     CHECK(!ImGui::GetCurrentContext());
-    if (startup == GL_INVALID_OPERATION)
-        throw KnownFailure{"#28 GL_INVALID_OPERATION during textured demo startup"};
 }
 
 static void meshMaterials()

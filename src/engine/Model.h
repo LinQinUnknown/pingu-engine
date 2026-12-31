@@ -23,7 +23,7 @@ class Model
 		void Import(Model& parent, std::string modelPath, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);
 		void Import(Model& parent, std::string modelPath, std::string texturesDirPath, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);
 		void DeleteBuffers();
-		void CreateTextures(GLuint firstTextureID);
+		void CreateTextures(GLuint firstTextureID, GLuint program = 0);
 		void DeleteTextures();
 		void Draw(GLuint shaderID, const Culler* frustum = nullptr);
 
@@ -44,9 +44,6 @@ class Model
 		std::vector<TextureStruct> ReadTexturesOfType(aiMaterial* mat, aiTextureType type, std::string typeName);
 		Mesh ProcessMesh(aiMesh* mesh, const aiScene* scene);
 		void ProcessNode(aiNode* node, const aiScene* scene);
-
-		// Variables for Mesh class
-		GLuint shaderID;
 
 		// Variables for Model class
 		std::vector<TextureStruct> textures;

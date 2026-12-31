@@ -29,11 +29,10 @@ Linux CI uses software rendering. Windows CI runs CPU cases and separately check
 
 ### Reading known failures
 
-Two cases can return 77 for a recognized defect. CTest records them as skipped, never passed. Other mismatches and unexpected remaining GL errors fail normally. With the environment variable PINGU_STRICT set, these reproductions also fail. Once a fix lands, remove the corresponding exception and skip property.
+One case can return 77 for a recognized defect. CTest records them as skipped, never passed. Other mismatches and unexpected remaining GL errors fail normally. With the environment variable PINGU_STRICT set, these reproductions also fail. Once a fix lands, remove the corresponding exception and skip property.
 
 | Case | Current reproduction |
 |---|---|
-| demo_scene | GL_INVALID_OPERATION during startup, possibly related to #28. The error flag alone cannot identify its source. Frame and shutdown checks must still succeed. |
 | mesh_materials | #32 both meshes use the first diffuse map instead of separate maps |
 
 Run the strict cases with diagnostics on Linux:
@@ -44,12 +43,12 @@ PINGU_STRICT=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -L gl 
 
 ## Runtime regressions
 
-24 CPU and 28 GL cases in total. The two known failures above remain isolated.
+24 CPU and 28 GL cases in total. The known material failure above remains isolated.
 The runtime cases add the following checks.
 
 * CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.
 * GL checks context recreation, idle input, clock bookkeeping, recovery from missing and empty OBJ files, grayscale row orientation, light shader pixels and particle RGB and scale interpolation. Clock checks use GLFW time reads instead of sleep thresholds. Particle tests use sampled starting values.
-* These tests do not establish active mouse sensitivity, transparent blending, native-driver behavior, leak freedom or safe malformed texture handling. The grayscale fixture uses aligned rows and a caller-provided handle pending #28 and #29. Lua tests cover packaged startup, persistent and isolated states, diagnostics, callback failures, invalid camera writes and shutdown. lua_gameplay checks extensions, transforms, lighting and rollback. The demo checks the World bridge and shader uniforms before evaluating its known GL failure.
+* These tests do not establish active mouse sensitivity, transparent blending, native-driver behavior, leak freedom or safe malformed texture handling. The grayscale fixture uses aligned rows and a caller-provided handle pending #28 and #29. Lua tests cover packaged startup, persistent and isolated states, diagnostics, callback failures, invalid camera writes and shutdown. lua_gameplay checks extensions, transforms, lighting and rollback. The demo checks the World bridge and shader uniforms and requires clean GL startup.
 
 ## Frustum culling
 

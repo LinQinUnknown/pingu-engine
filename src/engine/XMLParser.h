@@ -42,7 +42,7 @@ class XmlParser
 {
 public:
     bool Init(const char* path, GLuint firstTextureID);
-    void CreateModels(std::vector<Model>& lights, std::vector<Model>& objects);
+    void CreateModels(std::vector<Model>& lights, std::vector<Model>& objects, GLuint program = 0);
     void Sync(std::vector<Model>& lights, std::vector<Model>& objects);
     std::vector<GameObject> nodes;
     std::vector<Model> groups;
