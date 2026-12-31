@@ -60,6 +60,15 @@ namespace
 
     using Entity = ScriptingSystem::Entity;
 
+    const std::vector<Entity>* targetsFor(const Frame& frame, const std::string& kind)
+    {
+        if (kind == "mesh") return &frame.meshes;
+        if (kind == "model") return &frame.models;
+        if (kind == "light") return &frame.lights;
+        if (kind == "group") return &frame.groups;
+        return nullptr;
+    }
+
     std::vector<Entity>& group(lua_State* L)
     {
         auto& frame = ScriptingSystem::Context(L);
@@ -295,8 +304,7 @@ bool ScriptingSystem::Register(const std::string& name, Function fn)
 bool ScriptingSystem::Load(const std::string& path, Frame& frame, const std::string& kind, int index, const std::string& id)
 {
     error.clear();
-    const auto* targets = kind == "mesh" ? &frame.meshes : kind == "model" ? &frame.models :
-                          kind == "light" ? &frame.lights : kind == "group" ? &frame.groups : nullptr;
+    const auto* targets = targetsFor(frame, kind);
     if (kind.empty() ? index != 0 : (!targets || index < 1 || static_cast<size_t>(index) > targets->size() ||
                                      !targets->at(static_cast<size_t>(index - 1)).alive))
     {
@@ -355,9 +363,13 @@ bool ScriptingSystem::Reload(const std::string& manifest, Frame& frame,
         if (!ValidFilename(file) ||
             ((row >> kind) && (!(row >> index) || (row >> extra))))
         {
-            error = location + "expected file.lua [mesh|model|light index]";
+            error = location + "expected file.lua [mesh|model|light|group index]";
             return false;
         }
+        // A manifest is persistent, while deletion only affects this running scene.
+        const auto* targets = targetsFor(staged, kind);
+        if (targets && index > 0 && static_cast<size_t>(index) <= targets->size() &&
+            !targets->at(static_cast<size_t>(index - 1)).alive) continue;
         if (!candidate.Load((directory / file).string(), staged, kind, index))
         {
             error = location + candidate.Error();

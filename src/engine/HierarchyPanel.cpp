@@ -65,7 +65,7 @@ void HierarchyPanel::Target(const std::string& id)
 
 void HierarchyPanel::Row(const GameObject& node, int depth)
 {
-    ImGui::PushID(node.id.c_str());
+    ImGui::PushID(static_cast<int>(&node - scene.nodes.data()));
     const float h = ImGui::GetFrameHeight();
     const float indent = (std::min)(depth * 13.f, ImGui::GetContentRegionAvail().x * .45f);
     const auto start = ImGui::GetCursorScreenPos();
@@ -141,7 +141,12 @@ void HierarchyPanel::Draw()
     ImGui::TextDisabled("Live only  /  XML unchanged");
     ImGui::Button("Scene   |   Drop here to move to root", {-1, 26});
     Target({});
-    if (!error.empty()) ImGui::TextColored(coral, "%s", error.c_str());
+    if (!error.empty())
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, coral);
+        ImGui::TextWrapped("%s", error.c_str());
+        ImGui::PopStyleColor();
+    }
     const auto* selected = scene.Find(selection);
     const float space = ImGui::GetContentRegionAvail().y;
     const float footer = selected ? 171.f : 24.f;

@@ -23,6 +23,7 @@ class Model
 		void Import(Model& parent, std::string modelPath, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);
 		void Import(Model& parent, std::string modelPath, std::string texturesDirPath, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);
 		void DeleteBuffers();
+        void Retire();
 		void CreateTextures(GLuint firstTextureID, GLuint program = 0);
 		void DeleteTextures();
 		void Draw(GLuint shaderID, const Culler* frustum = nullptr);

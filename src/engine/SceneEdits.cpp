@@ -141,10 +141,7 @@ bool XmlParser::Apply(const SceneEdit& edit, std::vector<Model>& lights, std::ve
             scripts.Detach(dead.Kind(), static_cast<int>(dead.slot + 1), frame);
             attachments.erase(std::remove_if(attachments.begin(), attachments.end(),
                 [&](const auto& a) { return a.id == dead.id; }), attachments.end());
-            auto& model = view(dead);
-            model.DeleteBuffers();
-            // The texture cache may be shared. Leave texture cleanup to World::End.
-            model.alive = model.visible = false;
+            view(dead).Retire();
         }
     }
 

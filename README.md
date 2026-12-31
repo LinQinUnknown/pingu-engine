@@ -46,6 +46,7 @@ system are outside the XML tree.
   Deletion ends attached scripts. Lua slots stay reserved until restart. When
   looping through 1 to `engine.count(kind)`, check `engine.exists(kind, i)`
   before reading or writing an object. Accessing a deleted target raises an error.
+  F5 skips manifest entries for deleted targets until the scene restarts.
 
 ### Photo Mode
 

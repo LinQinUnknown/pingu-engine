@@ -92,6 +92,19 @@ void Model::DeleteBuffers()
     }
 }
 
+void Model::Retire()
+{
+    if (!alive) return;
+    alive = visible = false;
+    DeleteBuffers();
+    // Preserve texture ownership records until normal world shutdown.
+    for (auto& mesh : meshes)
+    {
+        std::vector<VertexStruct>().swap(mesh.vertices);
+        std::vector<GLuint>().swap(mesh.indices);
+    }
+}
+
 // Delete all textures for all the meshes
 void Model::DeleteTextures()
 {
@@ -112,7 +125,7 @@ glm::mat4 Model::TransformMatrix() const
 void Model::Draw(GLuint shaderID, const Culler* frustum)
 {
     // Use the current pose, including any collision response since import.
-    if (!visible || !ancestorsVisible) return;
+    if (!alive || !visible || !ancestorsVisible) return;
     const auto transform = TransformMatrix();
     for (auto& mesh : meshes)
         if (!frustum || frustum->Visible(mesh, transform))

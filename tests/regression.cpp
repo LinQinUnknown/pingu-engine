@@ -710,7 +710,7 @@ int main(int argc, char** argv)
         {"model", model, true}, {"texture", texture, true}, {"particle_gpu", particleGpu, true},
         {"photo_mode", RegressionAccess::photoMode, true}, {"lua_hud", luaHud, true}, {"fixed_hud", fixedHud, true}, {"gui", gui, true}, {"scene_assets", sceneAssets, false},
         {"scene_edits", sceneEdits, false}, {"hierarchy_hud", RegressionAccess::hierarchyHud, true},
-        {"hierarchy", hierarchy, true}, {"siblings", siblingIsolation, true},
+        {"hierarchy_pixels", hierarchyPixels, true}, {"hierarchy", hierarchy, true}, {"siblings", siblingIsolation, true},
         {"parent_transform", parentTransform, true}, {"transforms", transforms, true},
         {"collision_render", collisionRender, true}, {"materials", materials, true},
         {"ambient_scene", ambientScene, true}, {"demo_scene", demoScene, true}, {"mesh_materials", meshMaterials, true}

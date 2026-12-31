@@ -70,7 +70,9 @@ static void sceneEdits()
     CHECK(scripts.Count() == 1 && graph.attachments.size() == 1 && frame.camera.x == 3);
     CHECK(scripts.Update(frame) && !frame.groups[2].visible);
     CHECK(!scripts.Load("arm.lua", frame, "group", 2));
+    writeFile("scripts.txt", "arm.lua group 2\n");
     CHECK(scripts.Reload("scripts.txt", frame, graph.attachments) && scripts.Update(frame));
+    CHECK(scripts.Count() == 1);
     CHECK(scripts.End(frame));
     const auto previous = graph.generation;
     CHECK(graph.Init("graph.xml", 0));
@@ -137,6 +139,23 @@ void RegressionAccess::hierarchyHud()
     frame(145,93,false);
     CHECK(panel.pending && panel.pending->id == "b" && panel.pending->parent.empty());
     panel.pending.reset();
+    frame(145,161,false);
+    frame(145,161,true);
+    frame(145,188,true);
+    frame(145,188,false);
+    CHECK(panel.pending && panel.pending->id == "b" && panel.pending->parent == "c");
+    panel.pending.reset();
+    frame(145,161,false);
+    frame(145,161,true);
+    frame(145,188,true);
+    const int escape = ImGui::GetKeyIndex(ImGuiKey_Escape);
+    CHECK(escape >= 0);
+    ImGui::GetIO().KeysDown[escape] = true;
+    frame(145,188,true);
+    ImGui::GetIO().KeysDown[escape] = false;
+    frame(145,188,false);
+    CHECK(!panel.pending && !panel.Dragging());
+    panel.pending.reset();
     click(48,134);
     click(353,134);
     frame(0,0,false);
@@ -150,4 +169,47 @@ void RegressionAccess::hierarchyHud()
     click(modal->Pos.x+185, modal->Pos.y+modal->Size.y-24);
     CHECK(panel.pending && panel.pending->kind == SceneEdit::Kind::Delete && panel.pending->id == "a");
     GuiDrawer::End();
+}
+
+static void hierarchyPixels()
+{
+    triangleFixture();
+    writeFile("pixels.xml", R"(<scene version="2">
+      <gameObject id="rig"><children>
+        <gameObject id="marker"><components><light/><meshRenderer model="tiny.obj"/></components></gameObject>
+      </children></gameObject>
+      <gameObject id="other"><components><meshRenderer model="tiny.obj"/></components></gameObject>
+    </scene>)");
+    XmlParser scene;
+    CHECK(scene.Init("pixels.xml", 0));
+    std::vector<Model> lights, objects;
+    scene.CreateModels(lights, objects);
+    ScriptingSystem scripts;
+    ScriptingSystem::Frame frame;
+    std::string error;
+    Shader shader;
+    CHECK(shader.Create(asset("src/shaders/light.vert").c_str(), asset("src/shaders/light.frag").c_str()));
+    shader.Use();
+    shader.InitMatrices(glm::mat4(1), glm::mat4(1));
+    glViewport(0,0,64,64);
+    glClearColor(0,0,0,1);
+    auto rendered = [&](Model& model) {
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        model.Draw(shader.id);
+        unsigned char pixel[4]{};
+        glReadPixels(39,39,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+        return pixel[0] == 255;
+    };
+    CHECK(rendered(lights[0]));
+    for (bool visible : {false,true})
+    {
+        CHECK(scene.Apply({SceneEdit::Kind::Visibility,scene.generation,"rig",{},visible},
+                          lights,objects,scripts,frame,error));
+        CHECK(lights[0].visible && rendered(lights[0]) == visible);
+    }
+    CHECK(scene.Apply({SceneEdit::Kind::Delete,scene.generation,"rig",{}}, lights,objects,scripts,frame,error));
+    CHECK(!lights[0].alive && !rendered(lights[0]) && rendered(objects[0]));
+    CHECK(scene.nodes.size() == 1 && scene.nodes[0].id == "other");
+    objects[0].DeleteBuffers();
+    shader.Delete();
 }
