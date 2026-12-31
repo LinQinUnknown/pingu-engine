@@ -2,9 +2,12 @@
 #include "XMLParser.h"
 #include <set>
 
+class ProjectPanel;
+
 class HierarchyPanel
 {
 public:
+    ProjectPanel* project = nullptr;
     explicit HierarchyPanel(const XmlParser& scene) : scene(scene) {}
     void Draw(bool stacked = false);
     bool HasSelection() const;

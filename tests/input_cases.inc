@@ -113,6 +113,9 @@ static void inputCallbacks()
     const auto save = in.Consume();
     CHECK(save.saveScene && !save.Down("back") && !in.Consume().saveScene);
     key(window, GLFW_KEY_S, 0, GLFW_RELEASE, 0);
+    key(window, GLFW_KEY_Z, 0, GLFW_PRESS, GLFW_MOD_CONTROL);
+    CHECK(in.Consume().undoScene && !in.Consume().undoScene);
+    key(window, GLFW_KEY_Z, 0, GLFW_RELEASE, 0);
     CHECK(glfwSetScrollCallback(window, scroll) == scroll);
     CHECK(glfwSetCharCallback(window, character) == character);
     auto& io = ImGui::GetIO();

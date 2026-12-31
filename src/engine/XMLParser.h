@@ -86,11 +86,12 @@ public:
     bool CanMove(const std::string& id, const std::string& parent, LocalTransform& result, std::string& error) const;
     bool Apply(const SceneEdit& edit, std::vector<Model>& lights, std::vector<Model>& objects,
                ScriptingSystem& scripts, ScriptingSystem::Frame& frame, std::string& error,
-               const ProjectFiles* project = nullptr);
+               const ProjectFiles* project = nullptr, bool retainDeleted = false);
     std::vector<GameObject> nodes;
     std::vector<Model> groups;
     std::vector<ScriptingSystem::Attachment> attachments;
 private:
+    friend class World;
     void IndexBranches(std::vector<Model>& objects);
     GLuint firstTextureID = 0;
 };

@@ -1,6 +1,7 @@
 #include "SceneStore.h"
 #include "XMLParser.h"
 #include "pugixml/pugixml.hpp"
+#include <algorithm>
 #include <fstream>
 #include <iomanip>
 #include <limits>
@@ -83,7 +84,11 @@ bool SceneStore::Open(XmlParser& scene, const ProjectFiles& files, unsigned firs
         original = readScene(path);
         if (original)
         {
-            if (scene.Init(path.u8string().c_str(), firstTexture)) return true;
+            if (scene.Init(path.u8string().c_str(), firstTexture))
+            {
+                baseline = scene.nodes;
+                return true;
+            }
             throw std::runtime_error("Invalid project XML. Repair the file and restart.");
         }
     }
@@ -93,19 +98,38 @@ bool SceneStore::Open(XmlParser& scene, const ProjectFiles& files, unsigned firs
         error = std::string("Saving disabled. ") + e.what();
         std::cerr << error << " " << path.u8string() << '\n';
     }
-    return scene.Init("src/xml/scene.xml", firstTexture);
+    if (!scene.Init("src/xml/scene.xml", firstTexture)) return false;
+    baseline = scene.nodes;
+    return true;
 }
 
-void SceneStore::Changed(double now)
+bool SceneStore::Same(const GameObject& a, const GameObject& b)
 {
-    dirty = true;
-    deadline = now + .6;
+    const auto& x = a.authored;
+    const auto& y = b.authored;
+    return a.id == b.id && a.name == b.name && a.parent == b.parent && a.scripts == b.scripts &&
+        x.visible == y.visible && x.local.position == y.local.position &&
+        x.local.rotation == y.local.rotation && x.local.scale == y.local.scale &&
+        a.light.has_value() == b.light.has_value() && (!a.light || x.lightColor == y.lightColor) &&
+        a.renderer.has_value() == b.renderer.has_value() && (!a.renderer ||
+            (x.tint == y.tint && a.renderer->model == b.renderer->model &&
+             a.renderer->texturePath == b.renderer->texturePath &&
+             a.renderer->geometryAsset == b.renderer->geometryAsset &&
+             a.renderer->diffuseAsset == b.renderer->diffuseAsset));
 }
 
-void SceneStore::Update(const XmlParser& scene, double now)
+void SceneStore::Changed(const XmlParser& scene)
 {
-    if (requested || (dirty && now >= deadline && error.empty())) Save(scene);
+    // Compare authored fields only on edits. No per-frame serialization or disk I/O.
+    dirty = !std::equal(scene.nodes.begin(), scene.nodes.end(), baseline.begin(), baseline.end(), Same);
+    if (!dirty && !blocked) error.clear();
+}
+
+bool SceneStore::Update(const XmlParser& scene)
+{
+    if (!requested) return false;
     requested = false;
+    return Save(scene);
 }
 
 bool SceneStore::Save(const XmlParser& scene)
@@ -139,6 +163,7 @@ bool SceneStore::Save(const XmlParser& scene)
             throw std::runtime_error("Scene changed on disk. Save blocked to protect external edits.");
         fs::rename(temporary, path);
         original = std::move(saved);
+        baseline = scene.nodes;
         dirty = false;
         error.clear();
         return true;

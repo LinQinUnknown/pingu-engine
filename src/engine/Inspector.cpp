@@ -1,3 +1,4 @@
+#include "ProjectPanel.h"
 #include "HierarchyPanel.h"
 #include "imgui/imgui.h"
 #include <utility>
@@ -70,7 +71,8 @@ void HierarchyPanel::Inspector()
     ImGui::PushID(static_cast<int>(&node - scene.nodes.data()));
     ImGui::TextColored(mint, "INSPECTOR");
     ImGui::SameLine();
-    ImGui::TextDisabled("Project scene");
+    if (project) project->SaveButton();
+    else ImGui::TextDisabled("Project scene");
     ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - 24);
     if (ImGui::SmallButton("X")) selection.clear();
 

@@ -232,7 +232,11 @@ void GuiDrawer::ParticlePanel()
 ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, const InputSnapshot& input, HierarchyPanel* hierarchy, ProjectPanel* project)
 {
     Command action = Command::Idle;
-    if (hierarchy) hierarchy->assetParent.reset();
+    if (hierarchy)
+    {
+        hierarchy->project = project;
+        hierarchy->assetParent.reset();
+    }
     const auto* payload = ImGui::GetDragDropPayload();
     const int escapeKey = ImGui::GetKeyIndex(ImGuiKey_Escape);
     if (payload && payload->IsDataType("PINGU_OBJ") &&
@@ -245,6 +249,34 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
     const auto& io = ImGui::GetIO();
     const float width = io.DisplaySize.x;
     if (width <= 0 || io.DisplaySize.y <= 0) return action;
+
+    if (project && project->scene.closing)
+    {
+        auto& store = project->scene;
+        if (!ImGui::IsPopupOpen("Unsaved changes")) ImGui::OpenPopup("Unsaved changes");
+        if (ImGui::BeginPopupModal("Unsaved changes", nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove))
+        {
+            ImGui::TextUnformatted("Save the scene before closing?");
+            if (!store.error.empty())
+            {
+                ImGui::PushTextWrapPos(340);
+                ImGui::TextUnformatted(store.error.c_str());
+                ImGui::PopTextWrapPos();
+            }
+            if (ImGui::Button("Save & Close") || input.saveScene) store.requested = true;
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel"))
+            {
+                store.closing = false;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
+        return action;
+    }
+    if (project && project->scene.Dirty() && !hideHud)
+        ImGui::GetForegroundDrawList()->AddText({width - 14, 6}, IM_COL32(255, 201, 88, 255), "*");
 
     if (photo && input.Pressed("toggleHud")) hideHud = !hideHud;
     if (photo && input.Pressed("exitPhoto")) photo = hideHud = false;

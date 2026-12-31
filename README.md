@@ -34,8 +34,12 @@ A real-time 3D graphics engine built from scratch in C++ and OpenGL 3.3 Core, de
 The first launch starts with the bundled XML example. **Save** or **Ctrl+S** writes
 a project copy to `PinguProjects/Default/Scenes/scene.xml` under your home directory.
 The engine reopens it on startup. It never writes to the bundled example.
-Editor changes autosave after 0.6 seconds of inactivity and flush on normal exit.
-An asterisk on **Save** marks pending edits. Hover the button for the path or error details.
+Use **Save** in the toolbar, Hierarchy, Inspector or Project to save the entire scene.
+An asterisk in the corner and on Save indicates unsaved edits. Hover Save for errors.
+**Ctrl+Z** undoes up to 64 editor operations, including placement and deletion.
+Undoing a scripted deletion can reload Lua. Text fields keep their own undo.
+Returning to the saved scene clears the asterisk. Closing with unsaved edits
+requires **Save & Close** or **Cancel**. Failed saves leave the editor open.
 
 The project stores the XML hierarchy, names, stable IDs, local transforms,
 visibility, lights, tints, attached scripts and relative asset references.
@@ -85,7 +89,7 @@ Drag an OBJ file from Project to one of three destinations.
   the simulation.
 - **Hierarchy** creates a child at the selected parent's local origin when
   dropped on its name. Drop on Scene to create a root at the world origin.
-  New instances are automatically selected and saved in the project.
+  New instances are automatically selected. Save to persist them.
   Parent and descendant models do not push each other apart. Detaching a
   branch restores ordinary collision separation between independent models.
 - **Inspector** replaces geometry on the current object.

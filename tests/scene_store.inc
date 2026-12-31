@@ -1,3 +1,35 @@
+void RegressionAccess::undoScene()
+{
+    World w;
+    w.project.files = ProjectFiles(fs::absolute("level-test/Assets"));
+    auto& store = w.project.scene;
+    auto& graph = w.parser;
+    CHECK(store.Open(graph, w.project.files, 0));
+    CHECK(graph.CreateModels(w.modelLights, w.modelObjects));
+    using Kind = SceneEdit::Kind;
+    const auto gen = graph.generation;
+    SceneEdit drag{Kind::Inspect, gen, "lit", {}};
+    auto pose = graph.Find("lit")->local;
+    for (int i = 1; i <= 5; ++i)
+    {
+        pose.position.x = float(i);
+        drag.changes.transform = pose;
+        CHECK(w.Edit(drag, 123));
+    }
+    CHECK(store.Dirty() && w.Undo() && !store.Dirty() && !w.Undo());
+    CHECK(graph.Find("lit")->local.position.x == 1.2345678f);
+    CHECK(w.Edit({Kind::Move, gen, "lit", "rig"}));
+    CHECK(w.Edit({Kind::Delete, gen, "rig", {}}));
+    CHECK(!graph.Find("lit") && !w.modelLights.front().alive);
+    CHECK(w.Undo() && graph.Find("lit") && w.modelLights.front().alive && store.Dirty());
+    CHECK(w.Undo() && !store.Dirty() && graph.attachments.size() == 1);
+    CHECK(w.Edit({Kind::Visibility, gen, "other", {}, true}));
+    store.requested = true;
+    CHECK(store.Update(graph) && !store.Dirty());
+    CHECK(w.Undo() && store.Dirty());
+    CHECK(w.Edit({Kind::Visibility, gen, "other", {}, true}) && !store.Dirty());
+}
+
 static void sceneStore()
 {
     fs::remove_all("level-test");
@@ -23,7 +55,7 @@ static void sceneStore()
     using Kind = SceneEdit::Kind;
     auto edit = [&](SceneEdit action) {
         CHECK(graph.Apply(action, lights, objects, scripts, frame, error));
-        store.Changed(10);
+        store.Changed(graph);
     };
     edit({Kind::Delete, graph.generation, "remove", {}});
     edit({Kind::Move, graph.generation, "lit", "other"});
@@ -42,9 +74,10 @@ static void sceneStore()
     lights[0].rotation = glm::vec3(90);
     lights[0].color = glm::vec3(0);
     graph.Sync(lights,objects);
-    store.Update(graph, 10.1);
+    CHECK(!store.Update(graph));
     CHECK(store.Dirty() && !fs::exists(store.Path()));
-    store.Update(graph, 11);
+    store.requested = true;
+    CHECK(store.Update(graph));
     CHECK(!store.Dirty() && store.error.empty() && fs::is_regular_file(store.Path()));
     CHECK(Utils::GetFileContents("src/xml/scene.xml") == demo);
 
@@ -61,10 +94,13 @@ static void sceneStore()
     CHECK(restored.attachments.size() == 1 && restored.attachments[0].id == "lit");
     CHECK(reopened.Save(restored));
 
+    RegressionAccess::undoScene();
+
     // Reject concurrent changes, including malformed input, without overwriting it.
     const std::string broken = "<broken>";
     writeFile("level-test/Scenes/scene.xml", broken);
-    reopened.Changed(20);
+    restored.nodes.front().name = "Edited";
+    reopened.Changed(restored);
     CHECK(!reopened.Save(restored) && reopened.Dirty() && !reopened.error.empty());
     CHECK(reopened.Open(restored, files, 0) && !reopened.error.empty());
     CHECK(!reopened.Save(restored));

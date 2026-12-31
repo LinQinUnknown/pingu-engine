@@ -99,7 +99,7 @@ bool XmlParser::CanMove(const std::string& id, const std::string& parent,
 
 bool XmlParser::Apply(const SceneEdit& edit, std::vector<Model>& lights, std::vector<Model>& objects,
                       ScriptingSystem& scripts, ScriptingSystem::Frame& frame, std::string& error,
-                      const ProjectFiles* project)
+                      const ProjectFiles* project, bool retainDeleted)
 {
     error.clear();
     const auto* source = Find(edit.id);
@@ -221,7 +221,13 @@ bool XmlParser::Apply(const SceneEdit& edit, std::vector<Model>& lights, std::ve
             scripts.Detach(dead.Kind(), static_cast<int>(dead.slot + 1), frame);
             attachments.erase(std::remove_if(attachments.begin(), attachments.end(),
                 [&](const auto& a) { return a.id == dead.id; }), attachments.end());
-            view(dead).Retire();
+            if (retainDeleted)
+            {
+                // Slots stay inaccessible while the deletion is undoable.
+                auto& model = view(dead);
+                model.alive = model.visible = false;
+            }
+            else view(dead).Retire();
         }
     }
 

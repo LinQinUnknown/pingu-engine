@@ -1,5 +1,6 @@
 #include "World.h"
 #include <algorithm>
+#include "imgui/imgui_internal.h"
 
 #include "LuaApi.h"
 #include "WindowSystem.h"
@@ -154,7 +155,8 @@ bool World::Init(const ProjectFiles::Path& assets)
 
 void World::End()
 {
-    if (project.scene.Dirty()) project.scene.Save(parser);
+    for (const auto& entry : history) Release(entry);
+    history.clear();
     placement.Cancel();
 	CaptureFrame();
 	if (!scripts.End(frame))
@@ -287,15 +289,23 @@ void World::Update()
 	GuiDrawer::BeginFrame();
     command = GuiDrawer::BuildHud(&scripts, *input, &hierarchy, &project);
     UpdatePlacement();
+    const auto widget = ImGui::GetActiveID();
+    const bool undo = input->undoScene && !ImGui::GetIO().WantTextInput &&
+        !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) &&
+        !GuiDrawer::PhotoMode() && !placement.Active();
     GuiDrawer::EndFrame();
+    if (!history.empty() && history.back().widget != widget) history.back().widget = 0;
     if (hierarchy.pending)
     {
-        CaptureFrame();
-        if (parser.Apply(*hierarchy.pending, modelLights, modelObjects, scripts, frame, hierarchy.error, &project.files))
-            project.scene.Changed(WindowSystem::Time());
+        Edit(*hierarchy.pending, widget);
         hierarchy.pending.reset();
     }
-    project.scene.Update(parser, WindowSystem::Time());
+    else if (undo) Undo();
+    if (project.scene.Update(parser))
+    {
+        if (!history.empty()) history.back().widget = 0;
+        if (project.scene.closing) WindowSystem::RequestClose();
+    }
 }
 
 void World::AfterUpdate()
@@ -318,7 +328,7 @@ void World::Run()
 {
 	Engine::previousTime = WindowSystem::Time();
 	// Loop until window is closed
-	while (!WindowSystem::ShouldClose())
+	while (!GuardClose())
 	{
 		Engine::SetTimeValues();
 		BeforeUpdate();
@@ -372,7 +382,20 @@ void World::UpdatePlacement()
     if (!released) return;
     const auto id = parser.Place(placement, hierarchy.assetParent, modelLights, modelObjects, project.files.status);
     if (id.empty()) { placement.Cancel(); return; }
-    project.scene.Changed(WindowSystem::Time());
+    HistoryEntry added;
+    added.id = id;
+    added.generation = parser.generation;
+    added.placed = true;
+    Record(std::move(added));
     hierarchy.Reveal(id);
     GuiDrawer::ShowHierarchy();
+}
+
+bool World::GuardClose()
+{
+    if (!WindowSystem::ShouldClose()) return false;
+    if (!project.scene.Dirty()) return true;
+    WindowSystem::CancelClose();
+    project.scene.closing = true;
+    return false;
 }

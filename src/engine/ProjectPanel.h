@@ -12,6 +12,7 @@ public:
     SceneStore scene;
     bool open = false;
     void Toggle();
+    void SaveButton();
     void Draw(const InputSnapshot& input);
 private:
     void Browse(const ProjectFiles::Path& directory);

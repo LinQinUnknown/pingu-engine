@@ -111,6 +111,9 @@ void RegressionAccess::placement()
     CHECK(w.parser.nodes[2].children.front() == 3 && w.parser.nodes[3].parent == 2);
     CHECK(w.modelObjects[1].position == glm::vec3(4,0,0));
     CHECK(w.parser.Find("placed-2")->slot == 0);
+    WindowSystem::RequestClose();
+    CHECK(!w.GuardClose() && w.project.scene.closing && !WindowSystem::ShouldClose());
+    w.project.scene.closing = false;
     CHECK(w.project.scene.Dirty() && w.project.scene.Save(w.parser));
     XmlParser restored;
     SceneStore reopened;

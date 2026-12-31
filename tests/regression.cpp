@@ -44,6 +44,7 @@ struct RegressionAccess
     static void hierarchyHud();
     static void projectHud();
     static void placement();
+    static void undoScene();
     static bool ready(const ParticleSystem& p) { return p.buffersReady; }
 };
 
