@@ -6,6 +6,7 @@
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
 #include <vector>
+#include <optional>
 #include <iostream>
 
 #include "Utils.h"
@@ -27,10 +28,14 @@ class Model
 		void Draw(GLuint shaderID, const Culler* frustum = nullptr);
 
 		glm::vec3 position;
-		glm::vec3 rotation;
+		glm::vec3 rotation{0};
 		glm::vec3 scale;
 		glm::vec3 color;
-        bool visible = true;
+        bool visible = true, ancestorsVisible = true;
+        std::optional<glm::vec3> markerTint;
+        glm::mat4 parentWorld{1};
+        glm::mat4 TransformMatrix() const;
+        glm::vec3 WorldScale() const;
 
 		GLuint nextTextureID;
 	private:

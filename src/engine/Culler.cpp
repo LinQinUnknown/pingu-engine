@@ -69,8 +69,8 @@ bool Culler::ModelInFrustum(Camera& camera, Model& model)
     glm::mat4 view, projection;
     camera.UpdateMatrices(view, projection);
     const Culler frustum(projection * view);
-    if (model.meshes.empty()) return frustum.SphereVisible(model.position, model.scale);
-    const auto transform = Mesh::Transform(model.position, model.rotation, model.scale);
+    if (model.meshes.empty()) return frustum.SphereVisible(model.position, model.WorldScale());
+    const auto transform = model.TransformMatrix();
     for (const auto& mesh : model.meshes)
         if (frustum.Visible(mesh, transform)) return true;
     return false;

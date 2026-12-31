@@ -16,7 +16,7 @@ Each case runs in its own process. The read-only lua case runs from the packaged
 | Area | Tested | Remaining |
 |---|---|---|
 | CPU | Collision direction, coincident centers, camera matrices, translated frustum, geometry indices, random bounds, particle wrapping and expiry | Interactive input (#36) |
-| Files and scripting | Binary reads and errors, XML load and reset, missing scene startup, Lua demo calls, PNG decoding | Full scene validation, atomic reload (#31) |
+| Files and scripting | Binary reads and errors, XML v2 validation, graph and script attachments, missing scene startup, Lua demo calls, PNG decoding | Full scene validation, atomic reload (#31) |
 | GL | Buffer lifetime, cull state, GLSL failure paths, Phong pixel samples, OBJ import, mipmap upload, particle reuse, ImGui frame | Texture ownership and materials, transparency, GPU leak checks (#28, #29, #32, #35, #37) |
 
 Linux CI uses software rendering. Windows CI runs CPU cases and separately checks DLL loading. The existing compatibility jobs still test packaged outputs. Interactive input, native GPU drivers, performance and leak detection need additional coverage. Related work in #12 and #18.
@@ -29,12 +29,10 @@ Linux CI uses software rendering. Windows CI runs CPU cases and separately check
 
 ### Reading known failures
 
-Four cases can return 77 for a recognized defect. CTest records them as skipped, never passed. Other mismatches and unexpected remaining GL errors fail normally. With the environment variable PINGU_STRICT set, these reproductions also fail. Once a fix lands, remove the corresponding exception and skip property.
+Two cases can return 77 for a recognized defect. CTest records them as skipped, never passed. Other mismatches and unexpected remaining GL errors fail normally. With the environment variable PINGU_STRICT set, these reproductions also fail. Once a fix lands, remove the corresponding exception and skip property.
 
 | Case | Current reproduction |
 |---|---|
-| siblings | #30 previous branch changes the sibling's x from 15 to 17 |
-| parent_transform | #30 parent scale and rotation fail to transform child offset |
 | demo_scene | GL_INVALID_OPERATION during startup, possibly related to #28. The error flag alone cannot identify its source. Frame and shutdown checks must still succeed. |
 | mesh_materials | #32 both meshes use the first diffuse map instead of separate maps |
 
@@ -46,7 +44,7 @@ PINGU_STRICT=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -L gl 
 
 ## Runtime regressions
 
-24 CPU and 27 GL cases in total. The four known failures above remain isolated.
+24 CPU and 27 GL cases in total. The two known failures above remain isolated.
 The runtime cases add the following checks.
 
 * CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.

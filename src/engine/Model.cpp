@@ -101,14 +101,28 @@ void Model::DeleteTextures()
     }
 }
 
+glm::mat4 Model::TransformMatrix() const
+{
+    auto matrix = parentWorld * Mesh::Transform(glm::vec3(0), rotation, scale);
+    matrix[3] = glm::vec4(position, 1);
+    return matrix;
+}
+
+glm::vec3 Model::WorldScale() const
+{
+    const auto m = TransformMatrix();
+    return {glm::length(glm::vec3(m[0])), glm::length(glm::vec3(m[1])), glm::length(glm::vec3(m[2]))};
+}
+
 // Render meshes. Use with import method without texture parameters
 void Model::Draw(GLuint shaderID, const Culler* frustum)
 {
     // Use the current pose, including any collision response since import.
-    const auto transform = Mesh::Transform(position, rotation, scale);
+    if (!visible || !ancestorsVisible) return;
+    const auto transform = TransformMatrix();
     for (auto& mesh : meshes)
         if (!frustum || frustum->Visible(mesh, transform))
-            mesh.Draw(shaderID, transform, color);
+            mesh.Draw(shaderID, transform, markerTint.value_or(color));
 }
 
 int Model::CheckErrors(const aiScene* scene, Assimp::Importer& importer)

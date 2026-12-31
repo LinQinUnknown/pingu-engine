@@ -259,24 +259,41 @@ Pingu Engine is MIT-licensed; bundled dependencies retain their own license term
 
 ## Scene Format
 
-Scenes are described in XML. Example:
+Only XML v2 is supported. Start with [the runnable demo](src/xml/scene.xml).
+Every gameObject has a unique nonblank id and an optional display name.
+Use children for ordered nesting, up to 256 levels. Empty nodes act as groups.
 
 ```xml
-<scene>
-  <object type="light" model="assets/cube.obj" texture="assets/white.png"
-          pos="2 4 -3" rot="0 0 0" scale="0.2 0.2 0.2" color="1 1 1"/>
-
-  <object type="model" model="assets/backpack.obj" texture=""
-          pos="0 0 -5" rot="0 45 0" scale="1 1 1" color="1 1 1">
+<scene version="2">
+  <gameObject id="rig" name="Lamp rig">
+    <transform><position x="0" y="1" z="-5"/></transform>
     <children>
-      <object type="model" model="assets/tag.obj" texture=""
-              pos="0 1 0" rot="0 0 0" scale="0.5 0.5 0.5" color="0.8 0.8 0.8"/>
+      <gameObject id="lamp">
+        <components>
+          <light><color r="1" g="0.8" b="0.4"/></light>
+          <meshRenderer model="resources/models/sphere.obj"/>
+          <script path="spin.lua"/>
+        </components>
+      </gameObject>
     </children>
-  </object>
+  </gameObject>
 </scene>
 ```
 
-Child transforms are relative to their parent. The engine resolves the full world transform recursively at load time.
+Position and rotation (degrees) default to zero, scale to one. Each vector
+requires x, y and z. World matrices compose parent × local each update.
+An optional visible="false" hides descendant geometry while preserving its
+own flags and illumination. A light works without geometry. Its marker follows
+the light color unless the renderer supplies its own color. Only the first
+light drives the current material shader. With no lights it uses ambient only.
+
+Scripts live alongside scripts.txt and load after manifest entries on startup
+and reload. Attach each filename once per target. XML instances expose self.id
+and the resolved self.kind and self.index. A light with a marker belongs to
+the light group, other renderers to model, and empty nodes to group.
+Lua positions are world coordinates. Rotation and scale are local. A singular
+parent prevents world position edits until its transform becomes invertible.
+Restart after changing the XML. F5 reloads Lua using the current attachments.
 
 ---
 

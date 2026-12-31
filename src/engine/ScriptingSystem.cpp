@@ -63,12 +63,13 @@ namespace
     std::vector<Entity>& group(lua_State* L)
     {
         auto& frame = ScriptingSystem::Context(L);
-        static const char* const kinds[] = {"mesh", "model", "light", nullptr};
+        static const char* const kinds[] = {"mesh", "model", "light", "group", nullptr};
         switch (luaL_checkoption(L, 1, nullptr, kinds))
         {
         case 0: return frame.meshes;
         case 1: return frame.models;
-        default: return frame.lights;
+        case 2: return frame.lights;
+        default: return frame.groups;
         }
     }
 
@@ -180,7 +181,7 @@ namespace
 struct ScriptingSystem::Script
 {
     std::string path;
-    std::string kind;
+    std::string kind, id;
     int index = 0;
     Frame snapshot;
     std::vector<Binding> bindings;
@@ -212,6 +213,11 @@ struct ScriptingSystem::Script
                 lua_setfield(L, -2, "kind");
                 lua_pushinteger(L, self.index);
                 lua_setfield(L, -2, "index");
+                if (!self.id.empty())
+                {
+                    lua_pushstring(L, self.id.c_str());
+                    lua_setfield(L, -2, "id");
+                }
                 lua_setglobal(L, "self");
             }
             if (luaL_loadfilex(L, self.path.c_str(), "t") != LUA_OK)
@@ -276,12 +282,13 @@ bool ScriptingSystem::Register(const std::string& name, Function fn)
     return true;
 }
 
-bool ScriptingSystem::Load(const std::string& path, Frame& frame, const std::string& kind, int index)
+bool ScriptingSystem::Load(const std::string& path, Frame& frame, const std::string& kind, int index, const std::string& id)
 {
     error.clear();
     const auto size = kind == "mesh" ? frame.meshes.size() :
                       kind == "model" ? frame.models.size() :
-                      kind == "light" ? frame.lights.size() : 0;
+                      kind == "light" ? frame.lights.size() :
+                      kind == "group" ? frame.groups.size() : 0;
     if (kind.empty() ? index != 0 : (index < 1 || static_cast<size_t>(index) > size))
     {
         error = path + ": invalid scene target";
@@ -297,6 +304,7 @@ bool ScriptingSystem::Load(const std::string& path, Frame& frame, const std::str
     auto script = std::make_unique<Script>();
     script->path = path;
     script->kind = kind;
+    script->id = id;
     script->index = index;
     script->bindings = bindings;
     if (!script->run(Script::Phase::Start, frame, error)) return false;
@@ -304,7 +312,14 @@ bool ScriptingSystem::Load(const std::string& path, Frame& frame, const std::str
     return true;
 }
 
-bool ScriptingSystem::Reload(const std::string& manifest, Frame& frame)
+bool ScriptingSystem::ValidFilename(const std::string& file)
+{
+    return file.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") == std::string::npos &&
+           std::filesystem::path(file).extension() == ".lua";
+}
+
+bool ScriptingSystem::Reload(const std::string& manifest, Frame& frame,
+                             const std::vector<Attachment>& attachments)
 {
     std::ifstream input(manifest);
     if (!input)
@@ -328,8 +343,7 @@ bool ScriptingSystem::Reload(const std::string& manifest, Frame& frame)
         int index = 0;
         if (!(row >> file)) continue;
         const std::string location = manifest + ":" + std::to_string(number) + ": ";
-        if (file.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") != std::string::npos ||
-            std::filesystem::path(file).extension() != ".lua" ||
+        if (!ValidFilename(file) ||
             ((row >> kind) && (!(row >> index) || (row >> extra))))
         {
             error = location + "expected file.lua [mesh|model|light index]";
@@ -347,6 +361,16 @@ bool ScriptingSystem::Reload(const std::string& manifest, Frame& frame)
         return false;
     }
 
+    for (const auto& target : attachments)
+    {
+        if (!ValidFilename(target.file) ||
+            !candidate.Load((directory / target.file).string(), staged, target.kind, target.index, target.id))
+        {
+            error = target.id + ": " + (candidate.Error().empty() ? "invalid script filename" : candidate.Error());
+            return false;
+        }
+    }
+
     // Old End callbacks may report errors but cannot overwrite the new scene.
     End(frame);
     scripts.swap(candidate.scripts);
@@ -362,14 +386,15 @@ std::string ScriptingSystem::InstanceName(size_t index) const
         "  /  " + instance.kind + " " + std::to_string(instance.index));
 }
 
-bool ScriptingSystem::Control(Command command, const std::string& manifest, Frame& frame)
+bool ScriptingSystem::Control(Command command, const std::string& manifest, Frame& frame,
+                             const std::vector<Attachment>& attachments)
 {
     switch (command)
     {
     case Command::Reload:
     {
         const bool wasPaused = paused;
-        const bool loaded = Reload(manifest, frame);
+        const bool loaded = Reload(manifest, frame, attachments);
         paused = wasPaused && !scripts.empty();
         lastError = error;
         return loaded && error.empty();
