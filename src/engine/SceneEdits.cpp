@@ -1,4 +1,5 @@
 #include "XMLParser.h"
+#include "Placement.h"
 #include <algorithm>
 #include <cmath>
 
@@ -232,4 +233,56 @@ bool XmlParser::Apply(const SceneEdit& edit, std::vector<Model>& lights, std::ve
     nodes.swap(ordered);
     Sync(lights, objects);
     return true;
+}
+
+// No target means a viewport drop. An empty target string means the Scene row.
+std::string XmlParser::Place(Placement& placement, const std::optional<std::string>& target,
+                             std::vector<Model>& lights, std::vector<Model>& objects, std::string& error)
+{
+    error.clear();
+    if (!placement.Active() || placement.Generation() != generation)
+    {
+        error = "Placement expired. Drag the asset again.";
+        return {};
+    }
+    GameObject node;
+    size_t serial = objects.size() + 1;
+    do { node.id = "placed-" + std::to_string(serial++); } while (Find(node.id));
+    const auto id = node.id;
+    const auto asset = placement.Asset();
+    node.name = std::filesystem::u8path(asset).stem().u8string();
+    auto& renderer = node.renderer.emplace();
+    renderer.model = "Assets/" + asset;
+    size_t insert = nodes.size();
+    if (target && !target->empty())
+    {
+        const auto* parent = Find(*target);
+        if (!parent) { error = "Parent no longer exists."; return {}; }
+        size_t depth = 0;
+        for (auto* p = parent; p; p = p->parent ? &nodes[*p->parent] : nullptr)
+            if (++depth >= 256) { error = "Scene depth limit reached."; return {}; }
+        node.parent = static_cast<size_t>(parent - nodes.data());
+        insert = *node.parent + BranchSize(*parent);
+    }
+    if (!target)
+    {
+        node.local.position = placement.Preview().position;
+        node.local.rotation = placement.Preview().rotation;
+    }
+    node.slot = objects.size();
+    objects.push_back(placement.Take());
+    auto& model = objects.back();
+    model.position = node.local.position;
+    model.rotation = node.local.rotation;
+    // Sync distinguishes world-space edits from inherited parent motion.
+    node.world[3] = glm::vec4(model.position, 1);
+    for (auto& existing : nodes)
+    {
+        if (existing.parent && *existing.parent >= insert) ++*existing.parent;
+        for (auto& child : existing.children) if (child >= insert) ++child;
+    }
+    if (node.parent) nodes[*node.parent].children.push_back(insert);
+    nodes.insert(nodes.begin() + insert, std::move(node));
+    Sync(lights, objects);
+    return id;
 }

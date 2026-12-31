@@ -24,8 +24,26 @@ void HierarchyPanel::CancelDrag()
     cancelled = true;
 }
 
+void HierarchyPanel::Reveal(const std::string& id)
+{
+    generation = scene.generation;
+    selection = id;
+    scrollToSelection = true;
+    error.clear();
+    for (auto* item = scene.Find(id); item && item->parent; )
+    {
+        item = &scene.nodes[*item->parent];
+        collapsed.erase(item->id);
+    }
+}
+
 void HierarchyPanel::Target(const std::string& id)
 {
+    if (ImGui::BeginDragDropTarget())
+    {
+        if (ImGui::AcceptDragDropPayload("PINGU_OBJ")) assetParent = id;
+        ImGui::EndDragDropTarget();
+    }
     // Hover ownership can remain with the source until mouse-up. Hit-test
     // the clipped target rectangle independently of the active widget.
     if (drag.empty() || !ImGui::IsMouseHoveringRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax())) return;
@@ -75,6 +93,11 @@ void HierarchyPanel::Row(const GameObject& node, int depth)
     const float width = (std::max)(16.f, ImGui::GetContentRegionAvail().x - h - 5);
     const auto pos = ImGui::GetCursorScreenPos();
     if (ImGui::Selectable("##label", node.id == selection, 0, {width, h})) selection = node.id;
+    if (scrollToSelection && node.id == selection)
+    {
+        ImGui::SetScrollHereY(.5f);
+        scrollToSelection = false;
+    }
     if (!cancelled && ImGui::IsItemClicked()) pressed = node.id;
     const auto name = label(node);
     if (node.light)

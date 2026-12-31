@@ -52,13 +52,26 @@ system are outside the XML tree.
 
 Toggle **Project** in the toolbar independently of Hierarchy. Use **New folder**,
 the folder list, **Up** and **Assets** to navigate. Drop files from the desktop
-onto the bottom panel or choose **+ Import** to browse the filesystem. Type a
+onto the bottom panel or choose **+** (Import) to browse the filesystem. Type a
 directory (including a Windows drive) and press Enter to jump there.
 
 Imports copy regular files into the current folder without overwriting existing
 files. The temporary root is `PinguProjects/Default/Assets` under the user's home
 directory. Hover **Assets** for its full path. Copies survive restarts. Refresh
 after changing files outside the editor. Project selection is tracked in #55.
+
+Drag an OBJ file from Project to one of three destinations.
+
+- **Viewport** shows a translucent preview. The cursor picks the nearest visible
+  mesh surface. Empty space uses the ground at Y = -1 or a plane in front of the
+  camera when the ground is out of reach. Scroll to rotate around Y in 15 degree
+  increments. Hold Ctrl to snap the contact point to a half-unit grid projected
+  onto the surface. Release to place or press Esc to cancel. Previews never enter
+  the simulation.
+- **Hierarchy** creates a child at the selected parent's local origin when
+  dropped on its name. Drop on Scene to create a root at the world origin.
+  New instances are automatically selected and editable until restart.
+- **Inspector** replaces geometry on the current object.
 
 Select a mesh renderer in Hierarchy, then drag an **IMG** to **Diffuse** or an
 **OBJ** to **Geometry** in the Inspector. Reset each slot independently. Overrides

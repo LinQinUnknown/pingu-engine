@@ -1,4 +1,5 @@
 #include "GuiDrawer.h"
+#include "imgui/imgui_internal.h"
 #include "HierarchyPanel.h"
 #include "ProjectPanel.h"
 #include "Engine.h"
@@ -231,6 +232,16 @@ void GuiDrawer::ParticlePanel()
 ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, const InputSnapshot& input, HierarchyPanel* hierarchy, ProjectPanel* project)
 {
     Command action = Command::Idle;
+    if (hierarchy) hierarchy->assetParent.reset();
+    const auto* payload = ImGui::GetDragDropPayload();
+    const int escapeKey = ImGui::GetKeyIndex(ImGuiKey_Escape);
+    if (payload && payload->IsDataType("PINGU_OBJ") &&
+        (!input.focused || (escapeKey >= 0 && ImGui::IsKeyPressed(escapeKey, false))))
+    {
+        // Also release the source, so a held mouse button cannot restart the drag.
+        ImGui::ClearDragDrop();
+        ImGui::ClearActiveID();
+    }
     const auto& io = ImGui::GetIO();
     const float width = io.DisplaySize.x;
     if (width <= 0 || io.DisplaySize.y <= 0) return action;
@@ -348,11 +359,26 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
 
 ScriptingSystem::Command GuiDrawer::Draw(const ScriptingSystem* scripts, const InputSnapshot& input, HierarchyPanel* hierarchy, ProjectPanel* project)
 {
+    BeginFrame();
+    const auto action = BuildHud(scripts, input, hierarchy, project);
+    EndFrame();
+    return action;
+}
+
+void GuiDrawer::ShowHierarchy()
+{
+    active = Panel::Hierarchy;
+}
+
+void GuiDrawer::BeginFrame()
+{
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
-    const auto action = BuildHud(scripts, input, hierarchy, project);
+}
+
+void GuiDrawer::EndFrame()
+{
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-    return action;
 }

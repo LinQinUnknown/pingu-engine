@@ -1,0 +1,121 @@
+void RegressionAccess::placement()
+{
+    fs::remove_all("placement-test");
+    World w;
+    w.project.files = ProjectFiles(fs::absolute("placement-test"));
+    CHECK(w.project.files.Open({}));
+    writeFile("shape.obj","v -1 -1 0\nv 1 -1 0\nv 0 1 0\nf 1 2 3\n");
+    CHECK(w.project.files.Import("shape.obj"));
+    writeFile("scene.xml", R"(<scene version="2">
+        <gameObject id="placed-1"><transform><position x="4" y="0" z="0"/></transform></gameObject>
+        <gameObject id="second"><children><gameObject id="child"/></children></gameObject>
+    </scene>)");
+    CHECK(w.parser.Init("scene.xml",0));
+    w.parser.CreateModels(w.modelLights, w.modelObjects);
+    CHECK(w.lightShader.Create(asset("src/shaders/light.vert").c_str(),asset("src/shaders/light.frag").c_str()));
+    w.view = glm::mat4(1);
+    w.projection = glm::perspective(glm::radians(90.f), 1.f, .1f, 20.f);
+    auto& preview = w.placement;
+    std::string error;
+    CHECK(preview.Begin(w.project.files,"shape.obj",w.parser.generation,error));
+    std::vector<Mesh> surfaces(3);
+    for (int i = 0; i < 3; ++i)
+    {
+        auto& m = surfaces[i];
+        m.vertices.resize(3);
+        m.vertices[0].coords = {-2,-2,0};
+        m.vertices[1].coords = {2,-2,0};
+        m.vertices[2].coords = {0,2,0};
+        m.indices = {0,1,2};
+        m.position = {0,0,float(i-4)};
+        m.rotation = glm::vec3(0);
+        m.scale = glm::vec3(1);
+    }
+    surfaces[2].visible = false;
+    preview.Aim({400,300},{800,600},w.view,w.projection,surfaces,{}, {},false);
+    CHECK(std::abs(preview.Preview().position.z+3) < 1e-4f);
+    preview.Aim({400,450},{800,600},w.view,w.projection,{}, {}, {},false);
+    CHECK(std::abs(preview.Preview().position.y) < 1e-4f);
+    CHECK(std::abs(preview.Preview().position.z+2) < 1e-4f);
+    CHECK(w.parser.Place(preview, "missing", w.modelLights, w.modelObjects, error).empty());
+    CHECK(w.modelObjects.empty());
+    preview.Cancel();
+
+    GuiDrawer::Init();
+    GuiDrawer::Draw();
+    glViewport(0,0,64,64);
+    glClearColor(0,0,0,1);
+    auto& io = ImGui::GetIO();
+    auto frame = [&](float x, float y, bool down) {
+        io.DisplaySize = {800,600};
+        io.MousePos = {x,y};
+        io.MouseDown[0] = down;
+        io.DeltaTime = 1.f / 60;
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        ImGui::NewFrame();
+        GuiDrawer::BuildHud(nullptr,*w.input,&w.hierarchy,&w.project);
+        w.UpdatePlacement();
+        ImGui::Render();
+    };
+    w.project.Toggle();
+    frame(0,0,false);
+    auto start = [&] {
+        auto* panel = ImGui::FindWindowByName("##Project");
+        CHECK(panel && panel->Active);
+        const float y = panel->DC.ChildWindows[1]->DC.CursorPosPrevLine.y + 9;
+        frame(310,y,false);
+        frame(310,y,true);
+        frame(340,y,true);
+        CHECK(ImGui::GetDragDropPayload() && ImGui::GetDragDropPayload()->IsDataType("PINGU_OBJ"));
+    };
+    start();
+    frame(400,300,true);
+    CHECK(preview.Active() && w.modelObjects.empty() && w.parser.nodes.size() == 3);
+    unsigned char pixel[4]{};
+    glReadPixels(32,32,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+    CHECK(pixel[1] > 90 && pixel[1] < 150);
+    GLboolean depth;
+    glGetBooleanv(GL_DEPTH_WRITEMASK,&depth);
+    CHECK(depth && !glIsEnabled(GL_BLEND));
+    const auto escape = ImGui::GetKeyIndex(ImGuiKey_Escape);
+    io.KeysDown[escape] = true;
+    frame(400,300,true);
+    io.KeysDown[escape] = false;
+    frame(400,300,true);
+    frame(400,300,false);
+    CHECK(!preview.Active() && w.modelObjects.empty());
+
+    start();
+    io.MouseWheel = 1;
+    io.KeyCtrl = true;
+    frame(445,300,true);
+    CHECK(preview.Active() && preview.Preview().rotation.y == 15);
+    CHECK(std::abs(preview.Preview().position.x - .5f) < 1e-4f);
+    const auto pose = preview.Preview().position;
+    frame(445,300,false);
+    io.KeyCtrl = false;
+    CHECK(!preview.Active() && w.modelObjects.size() == 1 && w.parser.nodes.size() == 4);
+    CHECK(w.hierarchy.HasSelection() && w.hierarchy.selection == "placed-2");
+    CHECK(w.modelObjects[0].position == pose && w.modelObjects[0].rotation.y == 15);
+    CHECK(w.modelObjects[0].color == glm::vec3(1));
+    frame(0,0,false);
+    CHECK(ImGui::FindWindowByName("##Inspector") && ImGui::FindWindowByName("##Inspector")->Active);
+    start();
+    frame(145,134,true);
+    frame(145,134,false);
+    CHECK(w.modelObjects.size() == 2 && w.hierarchy.selection == "placed-3");
+    CHECK(w.parser.nodes[1].parent == 0 && w.parser.nodes[1].id == "placed-3");
+    CHECK(w.parser.nodes[2].children.front() == 3 && w.parser.nodes[3].parent == 2);
+    CHECK(w.modelObjects[1].position == glm::vec3(4,0,0));
+    CHECK(w.parser.Find("placed-2")->slot == 0);
+    w.CaptureFrame();
+    CHECK(w.frame.models.size() == 2);
+    start();
+    frame(550,202,true);
+    frame(550,202,false);
+    CHECK(w.hierarchy.pending && w.hierarchy.pending->changes.assetKind == AssetKind::Geometry);
+    CHECK(w.modelObjects.size() == 2);
+    for (auto& m : w.modelObjects) m.DeleteBuffers();
+    w.lightShader.Delete();
+    GuiDrawer::End();
+}

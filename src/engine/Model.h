@@ -20,6 +20,7 @@ class Model
 {
 	friend struct RegressionAccess;
     friend class Culler;
+    friend class Placement;
 	public:
 		void Import(Model& parent, std::string modelPath, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);
 		void Import(Model& parent, std::string modelPath, std::string texturesDirPath, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);

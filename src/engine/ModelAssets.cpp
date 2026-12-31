@@ -62,7 +62,7 @@ void Model::RestoreGeometry()
 
 bool Model::SetAsset(AssetKind kind, const ProjectFiles::Path& path, std::string& error)
 {
-    if (!alive || meshes.empty() || kind == AssetKind::Other)
+    if (!alive || kind == AssetKind::Other || (meshes.empty() && (kind != AssetKind::Geometry || path.empty())))
         return fail(error, "Select a live mesh renderer.");
     if (path.empty())
     {
@@ -96,6 +96,9 @@ bool Model::SetAsset(AssetKind kind, const ProjectFiles::Path& path, std::string
         for (unsigned j = 0; j < mesh->mNumFaces; ++j)
             if (mesh->mFaces[j].mNumIndices != 3) return fail(error, "OBJ requires triangle faces.");
     }
+    // A Project drag can start from an empty Model, before any XML import.
+    origin.position = origin.rotation = glm::vec3(0);
+    origin.scale = glm::vec3(1);
     std::vector<Mesh> next;
     next.reserve(scene->mNumMeshes);
     for (unsigned i = 0; i < scene->mNumMeshes; ++i)
