@@ -31,6 +31,7 @@ struct RegressionAccess
     static GLuint quad(const ParticleSystem& p) { return p.particleMesh.vao.id; }
     static void setProgram(Model& model, GLuint id) { model.shaderID = id; }
     static void hud() { GuiDrawer::BuildHud(); }
+    static glm::vec3 eye(const World& world) { return world.camera.position; }
     static void frame(World& w, GLFWwindow* win)
     {
         w.BeforeUpdate(win);
@@ -189,21 +190,7 @@ static void xml()
     CHECK(parser.Init("ok.xml", 0));
 }
 
-static void script()
-{
-    const auto path = asset("src/scripts/hello.lua");
-    std::ostringstream result;
-    auto* saved = std::cout.rdbuf(result.rdbuf());
-    try {
-        ScriptingSystem::CallFunctionByName(path.c_str(), "Init");
-        ScriptingSystem::CallFunctionByName(path.c_str(), "Update");
-    } catch (...) {
-        std::cout.rdbuf(saved);
-        throw;
-    }
-    std::cout.rdbuf(saved);
-    CHECK(result.str() == "1\n2\n");
-}
+#include "lua_cases.inc"
 
 static void image()
 {
@@ -472,7 +459,8 @@ int main(int argc, char** argv)
         {"camera_turn", cameraTurn, false},
         {"unequal_radii", unequalRadii, false},
         {"particle_motion", particleMotion, false},
-        {"lua_recovery", luaRecovery, false},
+        {"lua_recovery", luaRecovery, false}, {"lua_bindings", luaBindings, false},
+        {"lua_validation", luaValidation, false},
         {"context_restart", contextRestart, true},
         {"idle_input", idleInput, true},
         {"frame_clock", frameClock, true},

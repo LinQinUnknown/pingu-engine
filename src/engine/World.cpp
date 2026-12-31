@@ -1,9 +1,12 @@
 #include "World.h"
 
+ScriptingSystem::Frame World::ScriptFrame() const
+{
+	return {camera.position, Engine::deltaTime, Engine::elapsedTime, Engine::resX, Engine::resY};
+}
+
 bool World::Init(GLFWwindow* window)
 {
-	//ScriptingSystem::CallFunctionByName("src/scripts/hello.lua", "Init");
-
 	// Set origin
 	origin.position = glm::vec3(0.0f, 0.0f, 0.0f);
 	origin.rotation = glm::vec3(0.0f, 0.0f, 0.0f);
@@ -62,11 +65,20 @@ bool World::Init(GLFWwindow* window)
 	// Initialize GUI
 	GuiDrawer::Init(window);
 
+	// Scripts are optional. A broken script should not stop the renderer.
+	auto frame = ScriptFrame();
+	if (!scripts.Load("src/scripts/hello.lua", frame))
+		std::cerr << scripts.Error() << '\n';
+	camera.position = frame.camera;
+
 	return true;
 }
 
 void World::End()
 {
+	auto frame = ScriptFrame();
+	if (!scripts.End(frame))
+		std::cerr << scripts.Error() << '\n';
 	GuiDrawer::End();
 	particleSystem.End();
 
@@ -103,7 +115,10 @@ void World::BeforeUpdate(GLFWwindow* window)
 
 void World::Update(GLFWwindow* window)
 {
-	//ScriptingSystem::CallFunctionByName("src/scripts/hello.lua", "Update");
+	auto frame = ScriptFrame();
+	if (!scripts.Update(frame))
+		std::cerr << scripts.Error() << '\n';
+	camera.position = frame.camera;
 
 	/* DEMO COLLISIONS:
 	*  Code block to be removed from the framework after demo.

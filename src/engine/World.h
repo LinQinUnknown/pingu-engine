@@ -33,6 +33,8 @@ class World
 		void ReloadModels();
 
 		// INSTANCES
+		ScriptingSystem scripts;
+		ScriptingSystem::Frame ScriptFrame() const;
 		XmlParser parser;
 		ParticleSystem particleSystem;
 		Shader objectShader, lightShader;

@@ -84,6 +84,14 @@ if(UNIX AND NOT APPLE)
         VERBATIM)
 endif()
 
+# Refresh runtime scripts even when a Lua-only edit does not relink the engine.
+add_custom_target(pingu-scripts
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/scripts"
+        "$<TARGET_FILE_DIR:pingu-engine>/src/scripts"
+    VERBATIM)
+add_dependencies(pingu-engine pingu-scripts)
+
 # Source code uses repo-root-relative paths for shaders, scenes and textures.
 set_target_properties(pingu-engine PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"

@@ -30,9 +30,32 @@ A real-time 3D graphics engine built from scratch in C++ and OpenGL 3.3 Core, de
 - **Collision resolution** — automatic de-penetration pushes intersecting objects outside each other's bounding volumes
 
 ### Scripting
-- **Lua 5.4.4** scripting via `ScriptingSystem::CallFunctionByName()`
-- Engine calls `Init()` and `Update()` Lua functions automatically each frame if defined
-- Decoupled from C++ — scene logic can be written entirely in Lua scripts
+
+World loads `src/scripts/hello.lua` at startup. CMake stages the scripts beside the executable.
+Edit the source script, rebuild and restart. Register additional trusted scripts explicitly
+with `scripts.Load(path, frame)` in World::Init. Only registered paths run.
+
+Each script has a persistent Lua state. Init runs once, Update receives seconds since the last
+frame after camera input and before rendering, and End runs on shutdown in reverse load order.
+Only Update is required. Callbacks return nil or a number (ignored for compatibility).
+For example, replace hello.lua with this script to move along X for the first two seconds.
+
+```lua
+local remaining = 2
+function Update(dt)
+    local step = math.min(dt, remaining)
+    local x, y, z = engine.camera()
+    engine.setCamera(x + step, y, z)
+    remaining = remaining - step
+end
+```
+
+- `engine.camera()` reads world coordinates. `engine.setCamera(x, y, z)` accepts finite float-range numbers.
+- `engine.resolution()` returns framebuffer width and height. `engine.time()` returns elapsed engine seconds.
+- Scripts run in registration order. A successful callback commits camera changes for subsequent scripts.
+  A failed load or update reports the file and phase, discards pending camera changes and drops only that script.
+- Base functions (except load, loadfile and dofile), math, string and table are available. Run trusted code only.
+  Calls are synchronous and have no CPU or memory quota.
 
 ### Editor GUI
 - **Dear ImGui** integrated as a Singleton `GuiDrawer` with `Init()`, `Draw()`, `End()` lifecycle
@@ -62,7 +85,7 @@ FrustumCulling  — MeshInFrustum() / ModelInFrustum() using Radar Approach
 CollisionSystem — bounding sphere intersection + de-penetration
 ParticleSystem  — per-particle VBO, lifetime interpolation, back-to-front draw
 GuiDrawer       — Dear ImGui Singleton, Particle System Manager panel
-ScriptingSystem — Lua 5.4.4 bridge, CallFunctionByName()
+ScriptingSystem — persistent Lua states, lifecycle and camera bindings
 ```
 
 Main loop per frame:

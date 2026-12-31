@@ -11,12 +11,12 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -C Debug -L gl --outp
 
 On Windows use the existing vcpkg configuration with BUILD_TESTING enabled. Run the CPU command above with the chosen configuration. Enable PINGU_GL_TESTS on a desktop with a suitable driver and run the GL command without Xvfb. See the regression artifacts in Actions for JUnit reports.
 
-Each case runs in its own process and writable directory. Tests use the same object files as the executable. CHECK throws in Debug and Release. The test binary stays outside the release artifacts. RegressionAccess inspects state, invokes one frame and supplies a shader ID for the isolated material test.
+Each case runs in its own process. The read-only lua case runs from the packaged directory. Fixtures use isolated writable directories. Tests use the same object files as the executable. CHECK throws in Debug and Release. The test binary stays outside the release artifacts. RegressionAccess inspects state, invokes one frame and supplies a shader ID for the isolated material test.
 
 | Area | Tested | Remaining |
 |---|---|---|
 | CPU | Collision direction, coincident centers, camera matrices, translated frustum, geometry indices, random bounds, particle wrapping and expiry | Interactive input (#36) |
-| Files and scripting | Binary reads and errors, XML load and reset, missing scene startup, Lua demo calls, PNG decoding | Full scene validation, atomic reload, Lua diagnostics and cleanup (#31, #33) |
+| Files and scripting | Binary reads and errors, XML load and reset, missing scene startup, Lua demo calls, PNG decoding | Full scene validation, atomic reload (#31) |
 | GL | Buffer lifetime, cull state, GLSL failure paths, Phong pixel samples, OBJ import, mipmap upload, particle reuse, ImGui frame | Texture ownership and materials, transparency, GPU leak checks (#28, #29, #32, #35, #37) |
 
 Linux CI uses software rendering. Windows CI runs CPU cases and separately checks DLL loading. The existing compatibility jobs still test packaged outputs. Interactive input, native GPU drivers, performance and leak detection need additional coverage. Related work in #12 and #18.
@@ -46,12 +46,12 @@ PINGU_STRICT=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -L gl 
 
 ## Runtime regressions
 
-17 CPU and 24 GL cases in total. The four known failures above remain isolated.
+19 CPU and 24 GL cases in total. The four known failures above remain isolated.
 The runtime cases add the following checks.
 
 * CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.
 * GL checks context recreation, idle input, clock bookkeeping, recovery from missing and empty OBJ files, grayscale row orientation, light shader pixels and particle RGB and scale interpolation. Clock checks use GLFW time reads instead of sleep thresholds. Particle tests use sampled starting values.
-* These tests do not establish active mouse sensitivity, transparent blending, native-driver behavior, leak freedom or safe malformed texture handling. The grayscale fixture uses aligned rows and a caller-provided handle pending #28 and #29. Lua recovery checks subsequent calls, not error reporting.
+* These tests do not establish active mouse sensitivity, transparent blending, native-driver behavior, leak freedom or safe malformed texture handling. The grayscale fixture uses aligned rows and a caller-provided handle pending #28 and #29. Lua tests cover packaged startup, persistent and isolated states, diagnostics, callback failures, invalid camera writes and shutdown. The demo checks the World bridge before evaluating its known GL failure.
 
 ## Frustum culling
 

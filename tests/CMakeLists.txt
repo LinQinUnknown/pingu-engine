@@ -20,9 +20,11 @@ function(regression name label)
 endfunction()
 
 foreach(test IN ITEMS collisions camera geometry particles files xml lua image world scene_assets
-                      frustum_planes camera_turn unequal_radii particle_motion lua_recovery bounds_planes bounds_camera)
+                      frustum_planes camera_turn unequal_radii particle_motion lua_recovery lua_bindings lua_validation bounds_planes bounds_camera)
     regression(${test} cpu)
 endforeach()
+# Exercise the staged script using the same relative path as World.
+set_tests_properties(lua PROPERTIES WORKING_DIRECTORY "$<TARGET_FILE_DIR:pingu-engine>")
 option(PINGU_GL_TESTS "Run tests requiring an OpenGL 3.3 display" OFF)
 if(PINGU_GL_TESTS)
     foreach(test IN ITEMS buffers shaders lighting model texture particle_gpu gui fixed_hud

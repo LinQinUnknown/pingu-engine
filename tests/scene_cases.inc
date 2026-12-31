@@ -204,8 +204,13 @@ static void demoScene()
         fs::create_directories(source);
         fs::copy(root / source, source, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
     }
+    fs::create_directories("src/scripts");
+    writeFile("src/scripts/hello.lua",
+        "function Init() engine.setCamera(0,0,0.25) end\n"
+        "function Update(dt) engine.setCamera(0,0,0.5) end\n");
     World world;
     CHECK(world.Init(window));
+    CHECK(RegressionAccess::eye(world).z == 0.25f);
     const GLenum startup = glGetError();
     CHECK(startup == GL_NO_ERROR || startup == GL_INVALID_OPERATION);
     CHECK(glGetError() == GL_NO_ERROR);
@@ -227,6 +232,7 @@ static void demoScene()
     }
     glEnable(GL_DEPTH_TEST);
     RegressionAccess::frame(world, window);
+    CHECK(RegressionAccess::eye(world).z == 0.5f);
     CHECK(glGetError() == GL_NO_ERROR);
     CHECK(ImGui::GetDrawData() && ImGui::GetDrawData()->Valid);
     world.End();

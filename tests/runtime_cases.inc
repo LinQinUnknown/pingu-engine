@@ -92,26 +92,6 @@ static void particleMotion()
     p.End();
 }
 
-static void luaRecovery()
-{
-    writeFile("bad.lua", "function broken(");
-    writeFile("valid.lua", "counter = 0\nfunction tick() counter = counter + 1 return counter end");
-    std::ostringstream result;
-    auto* saved = std::cout.rdbuf(result.rdbuf());
-    try {
-        ScriptingSystem::CallFunctionByName("bad.lua", "broken");
-        ScriptingSystem::CallFunctionByName("valid.lua", "missing");
-        ScriptingSystem::CallFunctionByName("valid.lua", "tick");
-        ScriptingSystem::CallFunctionByName("valid.lua", "tick");
-    } catch (...) {
-        std::cout.rdbuf(saved);
-        throw;
-    }
-    std::cout.rdbuf(saved);
-    const auto output = result.str();
-    CHECK(output.size() >= 4 && output.substr(output.size() - 4) == "1\n1\n");
-}
-
 static void contextRestart()
 {
     CHECK(glfwGetCurrentContext() == window);
