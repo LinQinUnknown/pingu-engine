@@ -24,7 +24,7 @@ class World
 {
 	friend struct RegressionAccess;
 	public:
-		bool Init();
+		bool Init(const ProjectFiles::Path& assets = ProjectFiles::DefaultRoot());
 		void End();
 		void Run();
 

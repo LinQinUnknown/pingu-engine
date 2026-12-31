@@ -77,8 +77,9 @@ void World::ScriptControl(ScriptingSystem::Command action)
         std::cerr << scripts.Error() << '\n';
 }
 
-bool World::Init()
+bool World::Init(const ProjectFiles::Path& assets)
 {
+    project.files = ProjectFiles(assets);
 	gameTime = 0;
 	frozen = false;
 	// Set origin
@@ -98,7 +99,7 @@ bool World::Init()
 	};
 
 	// Validate the scene before allocating GPU resources.
-	if (!parser.Init("src/xml/scene.xml", static_cast<GLuint>(defaultTexture.size() + noiseTexture.size())))
+	if (!project.scene.Open(parser, project.files, static_cast<GLuint>(defaultTexture.size() + noiseTexture.size())))
 		return false;
 
 	// Create shaders
@@ -130,7 +131,11 @@ bool World::Init()
 	meshObjects[1].CreateTextures(objectShader.id, meshObjects[0].textures.size(), GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT);
 
 	// Create models
-	parser.CreateModels(modelLights, modelObjects, objectShader.id);
+	if (!parser.CreateModels(modelLights, modelObjects, objectShader.id, &project.files))
+    {
+        project.scene.warning = parser.assetWarning;
+        std::cerr << parser.assetWarning;
+    }
 
 	// Initialize GUI
 	GuiDrawer::Init();
@@ -149,6 +154,7 @@ bool World::Init()
 
 void World::End()
 {
+    if (project.scene.Dirty()) project.scene.Save(parser);
     placement.Cancel();
 	CaptureFrame();
 	if (!scripts.End(frame))
@@ -285,9 +291,11 @@ void World::Update()
     if (hierarchy.pending)
     {
         CaptureFrame();
-        parser.Apply(*hierarchy.pending, modelLights, modelObjects, scripts, frame, hierarchy.error, &project.files);
+        if (parser.Apply(*hierarchy.pending, modelLights, modelObjects, scripts, frame, hierarchy.error, &project.files))
+            project.scene.Changed(WindowSystem::Time());
         hierarchy.pending.reset();
     }
+    project.scene.Update(parser, WindowSystem::Time());
 }
 
 void World::AfterUpdate()
@@ -364,6 +372,7 @@ void World::UpdatePlacement()
     if (!released) return;
     const auto id = parser.Place(placement, hierarchy.assetParent, modelLights, modelObjects, project.files.status);
     if (id.empty()) { placement.Cancel(); return; }
+    project.scene.Changed(WindowSystem::Time());
     hierarchy.Reveal(id);
     GuiDrawer::ShowHierarchy();
 }

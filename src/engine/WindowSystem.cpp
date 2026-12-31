@@ -39,7 +39,9 @@ namespace
     void listen()
     {
         glfwSetKeyCallback(handle, [](GLFWwindow* w, int key, int scan, int action, int mods) {
-            if (key >= 0 && action != GLFW_REPEAT) input.Button(key, action == GLFW_PRESS);
+            if (key == GLFW_KEY_S && action == GLFW_PRESS && (mods & GLFW_MOD_CONTROL))
+                input.SaveScene();
+            else if (key >= 0 && action != GLFW_REPEAT) input.Button(key, action == GLFW_PRESS);
             if (ui.key) ui.key(w, key, scan, action, mods);
         });
         glfwSetMouseButtonCallback(handle, [](GLFWwindow* w, int button, int action, int mods) {

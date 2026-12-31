@@ -251,7 +251,7 @@ static void world()
 {
     // CTest gives this case an isolated directory without a scene or GL context.
     World instance;
-    CHECK(!instance.Init());
+    CHECK(!instance.Init(fs::absolute("isolated/Assets")));
 }
 
 static void buffers()
@@ -678,6 +678,7 @@ static void gui()
 #include "scene_cases.inc"
 #include "hierarchy_cases.inc"
 #include "project_cases.inc"
+#include "scene_store.inc"
 #include "placement_cases.inc"
 #include "runtime_cases.inc"
 #include "culling_cases.inc"
@@ -713,6 +714,7 @@ int main(int argc, char** argv)
         {"buffers", buffers, true}, {"shaders", shaders, true}, {"lighting", lighting, true},
         {"model", model, true}, {"texture", texture, true}, {"particle_gpu", particleGpu, true},
         {"photo_mode", RegressionAccess::photoMode, true}, {"lua_hud", luaHud, true}, {"fixed_hud", fixedHud, true}, {"gui", gui, true}, {"scene_assets", sceneAssets, false},
+        {"scene_store", sceneStore, false},
         {"project_files", projectFiles, false}, {"project_hud", RegressionAccess::projectHud, true},
         {"placement", RegressionAccess::placement, true}, {"project_rendering", projectRendering, true},
         {"scene_edits", sceneEdits, false}, {"hierarchy_hud", RegressionAccess::hierarchyHud, true},

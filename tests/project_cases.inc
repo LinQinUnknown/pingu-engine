@@ -57,6 +57,9 @@ void RegressionAccess::projectHud()
         frame(x,y,false);
     };
     frame(0,0,false);
+    click(755,18);
+    CHECK(project.scene.requested);
+    project.scene.requested = false;
     click(560,18);
     click(145,134);
     click(680,18);
@@ -92,7 +95,7 @@ void RegressionAccess::projectHud()
 static void projectRendering()
 {
     fs::remove_all("assets-test");
-    ProjectFiles files(fs::absolute("assets-test"));
+    ProjectFiles files(fs::absolute("assets-test/Assets"));
     CHECK(files.Open({}));
     triangleFixture();
     writeFile("green.ppm", std::string("P6\n1 1\n255\n") + std::string("\0\xff\0",3));
@@ -103,7 +106,10 @@ static void projectRendering()
     writeFile("render.xml", R"(<scene version="2"><gameObject id="item">
       <components><meshRenderer model="tiny.obj"/></components></gameObject></scene>)");
     XmlParser scene;
-    CHECK(scene.Init("render.xml",0));
+    fs::create_directories("src/xml");
+    fs::copy_file("render.xml", "src/xml/scene.xml", fs::copy_options::overwrite_existing);
+    SceneStore store;
+    CHECK(store.Open(scene,files,0));
     std::vector<Model> lights, objects;
     scene.CreateModels(lights,objects);
     ScriptingSystem scripts;
@@ -135,6 +141,12 @@ static void projectRendering()
     CHECK(sample(39) == glm::ivec3(0,255,0));
     CHECK(assign(AssetKind::Geometry,"shift.obj"));
     CHECK(!assign(AssetKind::Geometry,"broken.obj"));
+    CHECK(sample(39) == glm::ivec3(0) && sample(7) == glm::ivec3(0,255,0));
+    CHECK(store.Save(scene));
+    objects[0].DeleteBuffers();
+    objects.clear();
+    CHECK(store.Open(scene,files,0));
+    CHECK(scene.CreateModels(lights,objects,0,&files));
     CHECK(sample(39) == glm::ivec3(0) && sample(7) == glm::ivec3(0,255,0));
     CHECK(assign(AssetKind::Geometry,"") && sample(39) == glm::ivec3(0,255,0));
     CHECK(assign(AssetKind::Image,"") && sample(39) == glm::ivec3(255));

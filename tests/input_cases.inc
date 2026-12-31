@@ -109,6 +109,10 @@ static void inputCallbacks()
 
     GuiDrawer::Init();
     CHECK(glfwSetKeyCallback(window, key) == key);
+    key(window, GLFW_KEY_S, 0, GLFW_PRESS, GLFW_MOD_CONTROL);
+    const auto save = in.Consume();
+    CHECK(save.saveScene && !save.Down("back") && !in.Consume().saveScene);
+    key(window, GLFW_KEY_S, 0, GLFW_RELEASE, 0);
     CHECK(glfwSetScrollCallback(window, scroll) == scroll);
     CHECK(glfwSetCharCallback(window, character) == character);
     auto& io = ImGui::GetIO();

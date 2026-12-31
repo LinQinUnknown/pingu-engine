@@ -146,7 +146,7 @@ void HierarchyPanel::Draw(bool stacked)
     if (!cancelled && !pressed.empty() && ImGui::IsMouseDragging(0)) drag = pressed;
     ImGui::TextColored(mint, "HIERARCHY");
     ImGui::SameLine();
-    ImGui::TextDisabled("Live only  /  XML unchanged");
+    ImGui::TextDisabled("Project scene");
     ImGui::Button("Scene   |   Drop here to move to root", {-1, 26});
     Target({});
     if (!error.empty())

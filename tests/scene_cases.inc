@@ -215,7 +215,7 @@ static void ambientScene()
     writeFile("src/scripts/scripts.txt", "");
     writeFile("src/xml/scene.xml", "<scene version='2'/>");
     World world;
-    CHECK(world.Init());
+    CHECK(world.Init(fs::absolute("isolated/Assets")));
     CHECK(glGetError() == GL_NO_ERROR);
     CHECK(world.modelLights.empty() && world.modelObjects.empty());
     RegressionAccess::frame(world);
@@ -254,7 +254,7 @@ static void demoScene()
             engine.material("ambient",0.125,0.25,0.5)
         end)");
     World world;
-    CHECK(world.Init());
+    CHECK(world.Init(fs::absolute("isolated/Assets")));
     CHECK(RegressionAccess::eye(world).z == 0.25f);
     CHECK(glGetError() == GL_NO_ERROR);
     CHECK(world.modelLights.size() == 1 && world.modelObjects.size() == 3);

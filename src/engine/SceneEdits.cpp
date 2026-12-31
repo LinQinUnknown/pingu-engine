@@ -111,7 +111,7 @@ bool XmlParser::Apply(const SceneEdit& edit, std::vector<Model>& lights, std::ve
     };
     if (edit.kind == SceneEdit::Kind::Visibility)
     {
-        view(node).visible = edit.visible;
+        node.authored.visible = view(node).visible = edit.visible;
         Sync(lights, objects);
         return true;
     }
@@ -171,14 +171,22 @@ bool XmlParser::Apply(const SceneEdit& edit, std::vector<Model>& lights, std::ve
         if (change.name) node.name = *change.name;
         if (change.transform)
         {
+            // A script may animate other axes while a field is being dragged.
+            auto record = [&](glm::vec3& saved, glm::vec3 before, glm::vec3 after) {
+                for (int i = 0; i < 3; ++i)
+                    if (change.resetTransform || before[i] != after[i]) saved[i] = after[i];
+            };
+            record(node.authored.local.position, node.local.position, change.transform->position);
+            record(node.authored.local.rotation, node.local.rotation, change.transform->rotation);
+            record(node.authored.local.scale, node.local.scale, change.transform->scale);
             node.local = *change.transform;
             model.rotation = node.local.rotation;
             model.scale = node.local.scale;
         }
-        if (change.lightColor) model.color = *change.lightColor;
+        if (change.lightColor) node.authored.lightColor = model.color = *change.lightColor;
         if (change.tint || change.followLight)
         {
-            node.renderer->tint = change.tint;
+            node.authored.tint = node.renderer->tint = change.tint;
             if (node.light) model.markerTint = change.tint;
             else model.color = *change.tint;
         }
@@ -199,7 +207,7 @@ bool XmlParser::Apply(const SceneEdit& edit, std::vector<Model>& lights, std::ve
         node.parent.reset();
         if (target) node.parent = static_cast<size_t>(target - nodes.data());
         (node.parent ? nodes[*node.parent].children : roots).push_back(index);
-        node.local = pose;
+        node.authored.local = node.local = pose;
         view(node).rotation = pose.rotation;
         view(node).scale = pose.scale;
     }
@@ -270,6 +278,7 @@ std::string XmlParser::Place(Placement& placement, const std::optional<std::stri
         node.local.position = placement.Preview().position;
         node.local.rotation = placement.Preview().rotation;
     }
+    node.authored.local = node.local;
     node.slot = objects.size();
     objects.push_back(placement.Take());
     auto& model = objects.back();

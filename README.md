@@ -29,10 +29,25 @@ A real-time 3D graphics engine built from scratch in C++ and OpenGL 3.3 Core, de
 - **AABB collision detection** — bounding sphere intersection test (reuses frustum culling radius logic)
 - **Collision resolution** — automatic de-penetration pushes intersecting objects outside each other's bounding volumes
 
+### Saving a level
+
+The first launch starts with the bundled XML example. **Save** or **Ctrl+S** writes
+a project copy to `PinguProjects/Default/Scenes/scene.xml` under your home directory.
+The engine reopens it on startup. It never writes to the bundled example.
+Editor changes autosave after 0.6 seconds of inactivity and flush on normal exit.
+An asterisk on **Save** marks pending edits. Hover the button for the path or error details.
+
+The project stores the XML hierarchy, names, stable IDs, local transforms,
+visibility, lights, tints, attached scripts and relative asset references.
+Keep Scenes and Assets together. The packaged models and scripts still need
+their original paths. Lua and collision updates do not trigger saves.
+Reparenting records the resulting local transform. An invalid scene opens the
+demo with saving disabled. Fix or move the invalid file and restart.
+If the file changes externally, saving is blocked to protect those changes.
+
 ### Hierarchy
 
-Open **Hierarchy** on the toolbar to edit the live XML scene. Changes last until
-restart. The source XML stays untouched. The built-in cube, pyramid and particle
+Open **Hierarchy** on the toolbar to edit the project scene. The built-in cube, pyramid and particle
 system are outside the XML tree.
 
 - Expand branches with the arrows. Select a name to inspect local values and the
@@ -70,14 +85,14 @@ Drag an OBJ file from Project to one of three destinations.
   the simulation.
 - **Hierarchy** creates a child at the selected parent's local origin when
   dropped on its name. Drop on Scene to create a root at the world origin.
-  New instances are automatically selected and editable until restart.
+  New instances are automatically selected and saved in the project.
   Parent and descendant models do not push each other apart. Detaching a
   branch restores ordinary collision separation between independent models.
 - **Inspector** replaces geometry on the current object.
 
 Select a mesh renderer in Hierarchy, then drag an **IMG** to **Diffuse** or an
 **OBJ** to **Geometry** in the Inspector. Reset each slot independently. Overrides
-only affect this live instance. OBJ imports use triangle geometry and UVs.
+are stored per instance. OBJ imports use triangle geometry and UVs.
 Assign an image separately for the entire model. Supported images include PNG,
 JPEG, BMP, TGA, PPM and PGM. Assignments are limited to 64 MiB per file and
 32 megapixels or the GPU texture limit. Other files are stored without execution
@@ -97,7 +112,7 @@ selection. Photo Mode hides both panels and restores the selection on exit.
 - Edit renderer tint or light color. A marker can follow the light or use its
   own tint. Original asset paths and attached Lua filenames are read-only.
 - Edits apply to the live scene after the UI frame. Gameplay scripts and
-  collisions can change values again. Restarting restores the source XML.
+  collisions can change values again. Restarting restores the authored values.
 
 ### Photo Mode
 
@@ -128,7 +143,7 @@ indices after reordering the scene. The sample spin.lua rotates its target.
 F5 replaces the complete set, resets Lua locals, runs new Init callbacks and keeps the
 live scene. A manifest, load or Init error keeps the previous set and staged scene intact.
 Update errors after a successful reload disable the failing instance. An empty list unloads all.
-Restart the executable for a fresh scene.
+Restart the executable to reload the saved scene.
 
 Open **Lua** in the top bar to see the running instances, their targets and the last error.
 Start / Reload uses the F5 path. Pause freezes Lua updates only. Step runs one Lua update
@@ -363,7 +378,7 @@ and the resolved self.kind and self.index. A light with a marker belongs to
 the light group, other renderers to model, and empty nodes to group.
 Lua positions are world coordinates. Rotation and scale are local. A singular
 parent prevents world position edits until its transform becomes invertible.
-Restart after changing the XML. F5 reloads Lua using the current attachments.
+Restart after changing the active project XML. F5 reloads Lua using the current attachments.
 
 ---
 

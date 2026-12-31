@@ -1,5 +1,6 @@
 #pragma once
 #include "ProjectFiles.h"
+#include "SceneStore.h"
 #include "InputManager.h"
 #include <array>
 
@@ -8,6 +9,7 @@ class ProjectPanel
 public:
     explicit ProjectPanel(const ProjectFiles::Path& root = ProjectFiles::DefaultRoot()) : files(root) {}
     ProjectFiles files;
+    SceneStore scene;
     bool open = false;
     void Toggle();
     void Draw(const InputSnapshot& input);

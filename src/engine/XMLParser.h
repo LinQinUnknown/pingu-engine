@@ -28,6 +28,15 @@ struct GameObject
     std::optional<size_t> parent;
     std::vector<size_t> children;
     LocalTransform local;
+    // Simulation changes local/visible/color every frame. Only editor commands
+    // change the corresponding values serialized to the project.
+    struct Authored
+    {
+        LocalTransform local;
+        bool visible = true;
+        glm::vec3 lightColor{1};
+        std::optional<glm::vec3> tint;
+    } authored;
     glm::mat4 world{1};
     bool visible = true, effectiveVisible = true;
     std::optional<MeshRenderer> renderer;
@@ -44,7 +53,7 @@ struct InspectorChanges
     std::optional<std::string> name;
     std::optional<LocalTransform> transform;
     std::optional<glm::vec3> lightColor, tint;
-    bool followLight = false;
+    bool followLight = false, resetTransform = false;
     AssetKind assetKind = AssetKind::Other;
     std::string assetPath; // Empty restores the scene default for this slot.
 };
@@ -65,7 +74,9 @@ class XmlParser
 {
 public:
     bool Init(const char* path, GLuint firstTextureID);
-    void CreateModels(std::vector<Model>& lights, std::vector<Model>& objects, GLuint program = 0);
+    bool CreateModels(std::vector<Model>& lights, std::vector<Model>& objects, GLuint program = 0,
+                      const ProjectFiles* project = nullptr);
+    std::string assetWarning;
     void Sync(std::vector<Model>& lights, std::vector<Model>& objects);
     std::string Place(Placement& placement, const std::optional<std::string>& parent,
                       std::vector<Model>& lights, std::vector<Model>& objects, std::string& error);

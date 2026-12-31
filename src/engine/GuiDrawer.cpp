@@ -281,7 +281,9 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
                 ImGui::TextColored(accent, "PINGU");
                 ImGui::SameLine(70);
             }
-            const float buttonWidth = (std::min)(104.f, (std::max)(1.f, (width - (brand ? 118 : 56)) / (project ? 6 : 5)));
+            const float saveWidth = (std::min)(66.f, width * .09f);
+            const float reserve = (brand ? 118.f : 56.f) + (project ? saveWidth + 8 : 0);
+            const float buttonWidth = (std::min)(104.f, (std::max)(1.f, (width - reserve) / (project ? 6 : 5)));
             tab("Particles", Panel::Particles, buttonWidth);
             ImGui::SameLine();
             tab("Settings", Panel::Settings, buttonWidth);
@@ -299,9 +301,27 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
                 if (current) ImGui::PushStyleColor(ImGuiCol_Button, selected);
                 if (ImGui::Button("Project", {buttonWidth, 26})) project->Toggle();
                 if (current) ImGui::PopStyleColor();
+                ImGui::SameLine();
+                auto& store = project->scene;
+                const bool failed = !store.error.empty();
+                const bool warning = !store.warning.empty();
+                if (failed || warning) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,.65f,.38f,1));
+                const char* title = failed ? "Error" : store.Dirty() ? "Save *" : warning ? "Save !" : "Save";
+                if (ImGui::Button(title, {saveWidth, 26}) || input.saveScene) store.requested = true;
+                if (failed || warning) ImGui::PopStyleColor();
+                if (ImGui::IsItemHovered())
+                {
+                    ImGui::BeginTooltip();
+                    ImGui::TextUnformatted("Save scene   Ctrl+S");
+                    ImGui::TextUnformatted(store.Path().u8string().c_str());
+                    if (store.Dirty()) ImGui::TextUnformatted("Unsaved changes");
+                    if (failed) ImGui::TextUnformatted(store.error.c_str());
+                    if (warning) ImGui::TextUnformatted(store.warning.c_str());
+                    ImGui::EndTooltip();
+                }
             }
         }
-        if (width >= (project ? 940 : 825))
+        if (width >= (project ? 1010 : 825))
         {
             ImGui::SameLine(width - 175);
             ImGui::TextDisabled("%d x %d   %.0f FPS", Engine::resX, Engine::resY, io.Framerate);
