@@ -149,6 +149,7 @@ bool World::Init()
 
 void World::End()
 {
+    placement.Cancel();
 	CaptureFrame();
 	if (!scripts.End(frame))
 		std::cerr << scripts.Error() << '\n';
@@ -181,10 +182,11 @@ void World::BeforeUpdate()
 {
     const auto& io = ImGui::GetIO();
     input = std::make_shared<InputSnapshot>(
-        WindowSystem::Poll(io.WantCaptureKeyboard, io.WantCaptureMouse || hierarchy.Dragging(), GuiDrawer::PhotoMode()));
+        WindowSystem::Poll(io.WantCaptureKeyboard, io.WantCaptureMouse || hierarchy.Dragging() || placement.Active(), GuiDrawer::PhotoMode()));
     Engine::RefreshViewport();
     GuiDrawer::ClearScene();
-    ViewCamera().TreatInputs(*input, Engine::deltaTime);
+    auto& eye = ViewCamera();
+    if (!placement.Active()) eye.TreatInputs(*input, Engine::deltaTime);
 }
 
 Camera& World::ViewCamera()
@@ -276,7 +278,10 @@ void World::Update()
 	particleSystem.DrawParticle(objectShader.id, origin);
 
 	// Draw GUI
-	command = GuiDrawer::Draw(&scripts, *input, &hierarchy, &project);
+	GuiDrawer::BeginFrame();
+    command = GuiDrawer::BuildHud(&scripts, *input, &hierarchy, &project);
+    UpdatePlacement();
+    GuiDrawer::EndFrame();
     if (hierarchy.pending)
     {
         CaptureFrame();
@@ -315,4 +320,50 @@ void World::Run()
 		ResolveCollisions();
 		Engine::CheckErrorCodes(); // Check for GLAD error codes
 	}
+}
+
+void World::UpdatePlacement()
+{
+    const auto& io = ImGui::GetIO();
+    const auto* payload = ImGui::GetDragDropPayload();
+    if (!payload || !payload->IsDataType("PINGU_OBJ") || !input->focused ||
+        GuiDrawer::PhotoMode() || !project.open || io.DisplaySize.x <= 0 || io.DisplaySize.y <= 0)
+    {
+        if (!placement.Asset().empty()) placement.Cancel();
+        return;
+    }
+    const bool released = ImGui::IsMouseReleased(0);
+    const auto mouse = io.MousePos;
+    const bool viewport = mouse.x >= 0 && mouse.y >= 38 && mouse.x < io.DisplaySize.x &&
+        mouse.y < io.DisplaySize.y && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow |
+        ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
+        !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    if (!viewport && !hierarchy.assetParent)
+    {
+        if (released) placement.Cancel();
+        return;
+    }
+
+    const std::string path = static_cast<const char*>(payload->Data);
+    if (placement.Asset() != path)
+        placement.Begin(project.files, path, parser.generation, project.files.status);
+    if (!placement.Active() || placement.Generation() != parser.generation)
+    {
+        if (released) placement.Cancel();
+        return;
+    }
+    if (!hierarchy.assetParent)
+    {
+        placement.Rotate(io.MouseWheel);
+        placement.Aim({mouse.x, mouse.y}, {io.DisplaySize.x, io.DisplaySize.y}, view, projection,
+                      meshObjects, modelObjects, modelLights, io.KeyCtrl);
+        lightShader.Use();
+        lightShader.InitMatrices(view, projection);
+        placement.Draw(lightShader.id);
+    }
+    if (!released) return;
+    const auto id = parser.Place(placement, hierarchy.assetParent, modelLights, modelObjects, project.files.status);
+    if (id.empty()) { placement.Cancel(); return; }
+    hierarchy.Reveal(id);
+    GuiDrawer::ShowHierarchy();
 }

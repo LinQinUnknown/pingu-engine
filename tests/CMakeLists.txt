@@ -29,7 +29,7 @@ set_tests_properties(lua PROPERTIES WORKING_DIRECTORY "$<TARGET_FILE_DIR:pingu-e
 option(PINGU_GL_TESTS "Run tests requiring an OpenGL 3.3 display" OFF)
 if(PINGU_GL_TESTS)
     foreach(test IN ITEMS buffers shaders lighting model texture particle_gpu gui fixed_hud lua_hud photo_mode
-                          hierarchy hierarchy_hud hierarchy_pixels project_hud project_rendering siblings parent_transform transforms collision_render materials ambient_scene demo_scene mesh_materials
+                          hierarchy hierarchy_hud hierarchy_pixels project_hud placement project_rendering siblings parent_transform transforms collision_render materials ambient_scene demo_scene mesh_materials
                           context_restart idle_input frame_clock import_recovery
                           texture_rows light_pixels particle_interpolation culled_draw input_callbacks)
         regression(${test} gl)

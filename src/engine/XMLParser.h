@@ -59,12 +59,16 @@ struct SceneEdit
     InspectorChanges changes{};
 };
 
+class Placement;
+
 class XmlParser
 {
 public:
     bool Init(const char* path, GLuint firstTextureID);
     void CreateModels(std::vector<Model>& lights, std::vector<Model>& objects, GLuint program = 0);
     void Sync(std::vector<Model>& lights, std::vector<Model>& objects);
+    std::string Place(Placement& placement, const std::optional<std::string>& parent,
+                      std::vector<Model>& lights, std::vector<Model>& objects, std::string& error);
     size_t generation = 0;
     const GameObject* Find(const std::string& id) const;
     size_t BranchSize(const GameObject& node) const;
@@ -76,5 +80,6 @@ public:
     std::vector<Model> groups;
     std::vector<ScriptingSystem::Attachment> attachments;
 private:
+    void IndexBranches(std::vector<Model>& objects);
     GLuint firstTextureID = 0;
 };

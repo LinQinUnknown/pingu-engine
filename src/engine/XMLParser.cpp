@@ -178,7 +178,27 @@ void XmlParser::CreateModels(std::vector<Model>& lights, std::vector<Model>& obj
             texture = model.nextTextureID;
         }
     }
+    IndexBranches(objects);
     Sync(lights, objects);
+}
+
+// Index only on topology changes. Each subtree occupies one contiguous interval,
+// even when groups and lights separate two renderers in the hierarchy.
+void XmlParser::IndexBranches(std::vector<Model>& objects)
+{
+    auto visit = [&](auto& recurse, size_t index) -> size_t {
+        const auto& node = nodes[index];
+        size_t end = index + 1;
+        for (auto child : node.children) end = recurse(recurse, child);
+        if (node.renderer && !node.light)
+        {
+            auto& model = objects.at(node.slot);
+            model.preorder = index;
+            model.branchEnd = end;
+        }
+        return end;
+    };
+    for (size_t i = 0; i < nodes.size(); ) i = visit(visit, i);
 }
 
 void XmlParser::Sync(std::vector<Model>& lights, std::vector<Model>& objects)

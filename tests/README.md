@@ -24,6 +24,7 @@ Linux CI uses software rendering. Windows CI runs CPU cases and separately check
 ## Project regressions
 
 * project_files checks persistent copies, duplicate imports, traversal and symlinks.
+* placement checks surface picking, grid snapping, preview pixels, cancellation, insertion, stable slots, parent transforms and Inspector routing.
 * project_hud drives the toolbar, desktop drop routing, ImGui drag to the Inspector and Photo Mode.
 * project_rendering samples pixels after replacement, rejection and reset of diffuse images and OBJ geometry.
 
@@ -53,7 +54,7 @@ PINGU_STRICT=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -L gl 
 
 ## Runtime regressions
 
-26 CPU and 32 GL cases in total. The known material failure above remains isolated.
+26 CPU and 33 GL cases in total. The known material failure above remains isolated.
 The runtime cases add the following checks.
 
 * CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.

@@ -10,6 +10,7 @@
 #include "GuiDrawer.h"
 #include "HierarchyPanel.h"
 #include "ProjectPanel.h"
+#include "Placement.h"
 #include "XMLParser.h"
 #include "Camera.h"
 #include "Shader.h"
@@ -47,6 +48,8 @@ class World
 		XmlParser parser;
         HierarchyPanel hierarchy{parser};
         ProjectPanel project;
+        Placement placement;
+        void UpdatePlacement();
 		ParticleSystem particleSystem;
 		Shader objectShader, lightShader;
 		Camera camera, photoCamera;

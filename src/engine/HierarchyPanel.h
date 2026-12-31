@@ -10,6 +10,8 @@ public:
     bool HasSelection() const;
     void Inspector();
     void CancelDrag();
+    void Reveal(const std::string& id);
+    std::optional<std::string> assetParent;
     bool Dragging() const { return !drag.empty(); }
     std::optional<SceneEdit> pending;
     std::string error;
@@ -19,7 +21,7 @@ private:
     size_t generation = 0;
     std::string selection, pressed, drag, deleting;
     std::set<std::string> collapsed;
-    bool cancelled = false;
+    bool cancelled = false, scrollToSelection = false;
     void Row(const GameObject& node, int depth);
     void Target(const std::string& id);
 };

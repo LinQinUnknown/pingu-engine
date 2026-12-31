@@ -105,7 +105,9 @@ void ProjectPanel::Draw(const InputSnapshot& input)
         files.status = std::to_string(copied) + " imported. " + failure;
     }
 
-    if (ImGui::Button("+ Import"))
+    const bool importClicked = ImGui::Button("+", {28, 0});
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Import");
+    if (importClicked)
     {
         auto home = files.Root().parent_path().parent_path().parent_path();
         Browse(directory.empty() ? home : directory);
@@ -153,7 +155,7 @@ void ProjectPanel::Draw(const InputSnapshot& input)
         ImGui::TextColored(amber, "%s", files.status.c_str());
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", files.status.c_str());
     }
-    else ImGui::TextDisabled("Drop files here   /   Drag IMG or OBJ to Inspector");
+    else ImGui::TextDisabled("Drop files here   /   Drag OBJ into the scene");
 
     fs::path next;
     const auto width = ImGui::GetContentRegionAvail().x;
@@ -186,6 +188,7 @@ void ProjectPanel::Draw(const InputSnapshot& input)
                 const auto relative = (files.Folder() / item.path.filename()).generic_u8string();
                 ImGui::SetDragDropPayload(image ? "PINGU_IMAGE" : "PINGU_OBJ", relative.c_str(), relative.size()+1);
                 ImGui::TextUnformatted(relative.c_str());
+                if (!image) ImGui::TextDisabled("Wheel: rotate   Ctrl: snap   Esc: cancel");
                 ImGui::EndDragDropSource();
             }
             else if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", item.path.u8string().c_str());
