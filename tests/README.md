@@ -46,7 +46,7 @@ PINGU_STRICT=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -L gl 
 
 ## Runtime regressions
 
-21 CPU and 26 GL cases in total. The four known failures above remain isolated.
+24 CPU and 27 GL cases in total. The four known failures above remain isolated.
 The runtime cases add the following checks.
 
 * CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.
@@ -67,3 +67,12 @@ keep the error visible across subsequent frames.
 
 photo_mode drives the toolbar, F10 and Escape with the HUD hidden, verifies camera isolation, frozen game time,
 Lua, collisions and particle state, then checks the first live simulation tick.
+
+## Window and input
+
+input_edges, input_routing and input_replay run without a window. They cover taps,
+held state, multiple bindings, capture, focus, motion, connection events and replay at
+30 and 120 Hz. input_callbacks checks callback ownership, single delivery of text and scroll, UI capture, detach and reattach, F5, mode transitions and
+window metrics. The scene case verifies Lua action queries. On a desktop, check
+focus changes with RMB held, minimize/restore, cursor recapture and moving between
+monitors with different scale factors. CI uses a virtual display.

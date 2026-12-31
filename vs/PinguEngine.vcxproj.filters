@@ -26,6 +26,12 @@
     <ClCompile Include="..\src\engine\Camera.cpp">
       <Filter>engine</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\engine\InputManager.cpp">
+      <Filter>engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\engine\WindowSystem.cpp">
+      <Filter>engine</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\engine\Utils.cpp">
       <Filter>engine</Filter>
     </ClCompile>
@@ -116,6 +122,12 @@
       <Filter>engine</Filter>
     </ClInclude>
     <ClInclude Include="..\src\engine\Camera.h">
+      <Filter>engine</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\engine\InputManager.h">
+      <Filter>engine</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\engine\WindowSystem.h">
       <Filter>engine</Filter>
     </ClInclude>
     <ClInclude Include="..\src\engine\Utils.h">

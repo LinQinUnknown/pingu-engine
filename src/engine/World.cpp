@@ -1,6 +1,7 @@
 #include "World.h"
 
 #include "LuaApi.h"
+#include "WindowSystem.h"
 
 namespace
 {
@@ -8,16 +9,26 @@ namespace
     int keyDown(lua_State* L)
     {
         const auto key = luaL_checkinteger(L, 1);
-        if (key < GLFW_KEY_SPACE || key > GLFW_KEY_LAST)
-            return luaL_error(L, "expected a GLFW key code");
-        auto* window = glfwGetCurrentContext();
-        lua_pushboolean(L, window && glfwGetKey(window, static_cast<int>(key)) == GLFW_PRESS);
+        if (key < 0 || key > 348) return luaL_error(L, "expected a legacy key code");
+        const auto& input = ScriptingSystem::Context(L).input;
+        lua_pushboolean(L, input && input->keys.count(static_cast<int>(key)));
+        return 1;
+    }
+
+    template<bool (InputSnapshot::*Query)(const std::string&) const>
+    int action(lua_State* L)
+    {
+        const auto* name = luaL_checkstring(L, 1);
+        const auto& input = ScriptingSystem::Context(L).input;
+        const bool result = input && ((*input).*Query)(name);
+        lua_pushboolean(L, result);
         return 1;
     }
 }
 
 void World::CaptureFrame()
 {
+    frame.input = input;
     frame.camera = camera.position;
     frame.delta = Engine::deltaTime;
     frame.elapsed = gameTime;
@@ -59,7 +70,7 @@ void World::ScriptControl(ScriptingSystem::Command action)
         std::cerr << scripts.Error() << '\n';
 }
 
-bool World::Init(GLFWwindow* window)
+bool World::Init()
 {
 	gameTime = 0;
 	frozen = false;
@@ -119,10 +130,13 @@ bool World::Init(GLFWwindow* window)
 	}
 
 	// Initialize GUI
-	GuiDrawer::Init(window);
+	GuiDrawer::Init();
 
 	// Scripts are optional. A broken script should not stop the renderer.
 	scripts.Register("keyDown", keyDown);
+    scripts.Register("down", action<&InputSnapshot::Down>);
+    scripts.Register("pressed", action<&InputSnapshot::Pressed>);
+    scripts.Register("released", action<&InputSnapshot::Released>);
 	CaptureFrame();
 	ScriptControl(ScriptingSystem::Command::Reload);
 	ApplyFrame();
@@ -160,13 +174,14 @@ void World::End()
 	objectShader.Delete();
 }
 
-void World::BeforeUpdate(GLFWwindow* window)
+void World::BeforeUpdate()
 {
-	glfwPollEvents(); // Take care of GLFW events
-	GuiDrawer::ClearScene();
-
-	// Treat camera inputs (WASD - move on X/Z axis, LEFT CTRL/SPACE - move on Y axis, SHIFT - speed modifier)
-	ViewCamera().TreatInputs(window, Engine::deltaTime);
+    const auto& io = ImGui::GetIO();
+    input = std::make_shared<InputSnapshot>(
+        WindowSystem::Poll(io.WantCaptureKeyboard, io.WantCaptureMouse, GuiDrawer::PhotoMode()));
+    Engine::RefreshViewport();
+    GuiDrawer::ClearScene();
+    ViewCamera().TreatInputs(*input, Engine::deltaTime);
 }
 
 Camera& World::ViewCamera()
@@ -181,61 +196,27 @@ Camera& World::ViewCamera()
     return frozen ? photoCamera : camera;
 }
 
-void World::Simulate(GLFWwindow* window)
+void World::Simulate()
 {
-	if (frozen)
-	{
-		// Consume F5 transitions without queuing a reload for the first live frame.
-		reloadHeld = glfwGetKey(window, GLFW_KEY_F5) == GLFW_PRESS;
-		return;
-	}
+	if (frozen) return;
 	gameTime += Engine::deltaTime;
 	CaptureFrame();
-	const bool reload = glfwGetKey(window, GLFW_KEY_F5) == GLFW_PRESS;
-	if (reload && !reloadHeld) command = ScriptingSystem::Command::Reload;
+	if (input->Pressed("reload")) command = ScriptingSystem::Command::Reload;
 	if (command != ScriptingSystem::Command::Idle) ScriptControl(command);
 	command = ScriptingSystem::Command::Idle;
-	reloadHeld = reload;
 	if (!scripts.Update(frame))
 		std::cerr << scripts.Error() << '\n';
 	ApplyFrame();
 
-	/* DEMO COLLISIONS:
-	*  Code block to be removed from the framework after demo.
-	*  Add WASD to control the cube and make it not clip through the pyramid
-	*/
-	if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
-	{
-		meshObjects[0].position += 5.0f * camera.forward * (float)Engine::deltaTime;
-	}
-	else if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
-	{
-		meshObjects[0].position += 5.0f * -camera.forward * (float)Engine::deltaTime;
-	}
-	if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS)
-	{
-		meshObjects[0].position += 5.0f * -camera.right * (float)Engine::deltaTime;
-	}
-	else if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS)
-	{
-		meshObjects[0].position += 5.0f * camera.right * (float)Engine::deltaTime;
-	}
-	if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS)
-	{
-		meshObjects[0].position += 5.0f * -camera.up * (float)Engine::deltaTime;
-	}
-	else if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS)
-	{
-		meshObjects[0].position += 5.0f * camera.up * (float)Engine::deltaTime;
-	}
-
-	//if (glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS)
-	//{
-	//	ReloadModels(); // LAGGY AF
-	//}
+    // Demo object movement is independent of camera controls.
+    if (!meshObjects.empty())
+        meshObjects.front().position += 5.f * float(Engine::deltaTime) *
+            (float(input->Axis("cubeBack", "cubeForward")) * camera.forward +
+             float(input->Axis("cubeLeft", "cubeRight")) * camera.right +
+             float(input->Axis("cubeDown", "cubeUp")) * camera.up);
 
 	// Scripts use the same emitter as the P shortcut.
-	const int count = frame.emit + (glfwGetKey(window, GLFW_KEY_P) == GLFW_PRESS ? 5 : 0);
+	const int count = frame.emit + (input->Down("emit") || input->Pressed("emit") ? 5 : 0);
 	frame.emit = 0;
 	for (int i = 0; i < count; ++i)
 		particleSystem.CreateParticle(GuiDrawer::particlePosition, GuiDrawer::particleColorBirth, GuiDrawer::particleColorDeath,
@@ -244,9 +225,9 @@ void World::Simulate(GLFWwindow* window)
 
 }
 
-void World::Update(GLFWwindow* window)
+void World::Update()
 {
-	Simulate(window);
+	Simulate();
 	auto& eye = frozen ? photoCamera : camera;
 	eye.UpdateMatrices(view, projection);
 
@@ -287,18 +268,12 @@ void World::Update(GLFWwindow* window)
 	particleSystem.DrawParticle(objectShader.id, origin);
 
 	// Draw GUI
-	command = GuiDrawer::Draw(&scripts);
+	command = GuiDrawer::Draw(&scripts, *input);
 }
 
-void World::AfterUpdate(GLFWwindow* window)
+void World::AfterUpdate()
 {
-	// Set resolution variables
-	glfwGetFramebufferSize(window, &Engine::resX, &Engine::resY); // Get window sizes
-	glViewport(0, 0, Engine::resX, Engine::resY); // Set viewport between bottom left and top right corner of the window
-	if (Engine::resX > 0 && Engine::resY > 0)
-		Engine::aspectRatio = static_cast<float>(Engine::resX) / Engine::resY;
-
-	glfwSwapBuffers(window); // Swap front and back buffer
+	WindowSystem::Present();
 	glFlush(); // Empties buffers - improves performance
 }
 
@@ -309,16 +284,16 @@ void World::ResolveCollisions()
         CollisionManager::Uncollide(meshObjects, modelObjects);
 }
 
-void World::Run(GLFWwindow* window)
+void World::Run()
 {
-	Engine::previousTime = glfwGetTime();
+	Engine::previousTime = WindowSystem::Time();
 	// Loop until window is closed
-	while (!glfwWindowShouldClose(window))
+	while (!WindowSystem::ShouldClose())
 	{
 		Engine::SetTimeValues();
-		BeforeUpdate(window);
-		Update(window);
-		AfterUpdate(window);
+		BeforeUpdate();
+		Update();
+		AfterUpdate();
 
 		ResolveCollisions();
 		Engine::CheckErrorCodes(); // Check for GLAD error codes

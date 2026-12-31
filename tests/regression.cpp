@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include "engine/World.h"
+#include "engine/WindowSystem.h"
 #include "imgui/imgui_internal.h"
 
 namespace fs = std::filesystem;
@@ -30,15 +31,15 @@ struct RegressionAccess
     }
     static GLuint quad(const ParticleSystem& p) { return p.particleMesh.vao.id; }
     static void setProgram(Model& model, GLuint id) { model.shaderID = id; }
-    static auto hud(const ScriptingSystem* s = nullptr) { return GuiDrawer::BuildHud(s); }
+    static auto hud(const ScriptingSystem* s = nullptr, const InputSnapshot& input = {}) { return GuiDrawer::BuildHud(s, input); }
     static GLuint program(const World& world) { return world.objectShader.id; }
     static const Mesh& cube(const World& world) { return world.meshObjects.front(); }
     static glm::vec3 eye(const World& world) { return world.camera.position; }
-    static void frame(World& w, GLFWwindow* win)
+    static void frame(World& w)
     {
-        w.BeforeUpdate(win);
-        w.Update(win);
-        w.AfterUpdate(win);
+        w.BeforeUpdate();
+        w.Update();
+        w.AfterUpdate();
     }
     static void photoMode();
     static bool ready(const ParticleSystem& p) { return p.buffersReady; }
@@ -209,7 +210,7 @@ static void world()
 {
     // CTest gives this case an isolated directory without a scene or GL context.
     World instance;
-    CHECK(!instance.Init(nullptr));
+    CHECK(!instance.Init());
 }
 
 static void buffers()
@@ -367,18 +368,21 @@ static void particleGpu()
 
 void RegressionAccess::photoMode()
 {
-    GuiDrawer::Init(window);
+    GuiDrawer::Init();
     GuiDrawer::Draw();
-    auto ui = [](float x, bool down, bool f10 = false, bool escape = false) {
+    InputManager in;
+    in.Bind("toggleHud", GLFW_KEY_F10);
+    in.Bind("exitPhoto", GLFW_KEY_ESCAPE);
+    auto ui = [&](float x, bool down, bool f10 = false, bool escape = false) {
         auto& io = ImGui::GetIO();
         io.DisplaySize = ImVec2(800, 600);
         io.MousePos = ImVec2(x, 18);
         io.MouseDown[0] = down;
-        io.KeysDown[GLFW_KEY_F10] = f10;
-        io.KeysDown[GLFW_KEY_ESCAPE] = escape;
+        in.Button(GLFW_KEY_F10, f10);
+        in.Button(GLFW_KEY_ESCAPE, escape);
         io.DeltaTime = 1.f / 60;
         ImGui::NewFrame();
-        hud();
+        hud(nullptr, in.Consume());
         ImGui::Render();
     };
     auto click = [&](float x) {
@@ -402,7 +406,7 @@ void RegressionAccess::photoMode()
     CHECK(w.scripts.Load("clock.lua", w.frame));
     Engine::deltaTime = 0.125;
     w.ViewCamera();
-    w.Simulate(window);
+    w.Simulate();
     CHECK(w.camera.position.x == 0.125f);
     const auto particle = pool(w.particleSystem).front();
     ui(0, false);
@@ -420,7 +424,7 @@ void RegressionAccess::photoMode()
     for (int i = 0; i < 5; ++i)
     {
         CHECK(w.ViewCamera().position.x == 99);
-        w.Simulate(window);
+        w.Simulate();
         w.ResolveCollisions();
     }
     CHECK(w.gameTime == 0.125 && w.camera.position.x == 0.125f);
@@ -445,7 +449,7 @@ void RegressionAccess::photoMode()
     click(60);
     CHECK(!GuiDrawer::PhotoMode() && w.ViewCamera().position.x == 0.125f);
     Engine::deltaTime = 0.125;
-    w.Simulate(window);
+    w.Simulate();
     w.ResolveCollisions();
     CHECK(w.camera.position.x == 0.25f && w.gameTime == 0.25);
     CHECK(pool(w.particleSystem).front().lifeRemaining == 0.75f);
@@ -457,7 +461,7 @@ void RegressionAccess::photoMode()
 
 static void luaHud()
 {
-    GuiDrawer::Init(window);
+    GuiDrawer::Init();
     GuiDrawer::Draw();
     ScriptingSystem scripts;
     ScriptingSystem::Frame state;
@@ -511,7 +515,7 @@ static void luaHud()
 
 static void fixedHud()
 {
-    GuiDrawer::Init(window);
+    GuiDrawer::Init();
     GuiDrawer::Draw(); // Initialize the font atlas and platform backend.
     auto frame = [](float x, float y, bool down, float width = 800, float height = 600) {
         auto& io = ImGui::GetIO();
@@ -584,7 +588,7 @@ static void fixedHud()
 
 static void gui()
 {
-    GuiDrawer::Init(window);
+    GuiDrawer::Init();
     CHECK(ImGui::GetCurrentContext());
     GuiDrawer::Draw();
     CHECK(ImGui::GetDrawData() && ImGui::GetDrawData()->Valid);
@@ -595,6 +599,7 @@ static void gui()
 #include "scene_cases.inc"
 #include "runtime_cases.inc"
 #include "culling_cases.inc"
+#include "input_cases.inc"
 
 int main(int argc, char** argv)
 {
@@ -610,6 +615,8 @@ int main(int argc, char** argv)
         {"lua_gameplay", luaGameplay, false}, {"lua_reload", luaReload, false},
         {"lua_validation", luaValidation, false},
         {"context_restart", contextRestart, true},
+        {"input_edges", inputEdges, false}, {"input_routing", inputRouting, false},
+        {"input_replay", inputReplay, false}, {"input_callbacks", inputCallbacks, true},
         {"idle_input", idleInput, true},
         {"frame_clock", frameClock, true},
         {"import_recovery", importRecovery, true},

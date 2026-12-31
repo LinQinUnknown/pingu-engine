@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+struct InputSnapshot;
 struct lua_State;
 
 class ScriptingSystem
@@ -24,6 +25,7 @@ public:
         glm::vec3 ambient{0.2f}, diffuse{1, 0.5f, 0.31f}, specular{0.5f};
         float shininess = 32;
         int emit = 0;
+        std::shared_ptr<const InputSnapshot> input;
     };
 
     ScriptingSystem();

@@ -21,23 +21,23 @@ class World
 {
 	friend struct RegressionAccess;
 	public:
-		bool Init(GLFWwindow* window);
+		bool Init();
 		void End();
-		void Run(GLFWwindow* window);
+		void Run();
 
 		std::vector<Model> modelLights, modelObjects;
 	private:
-		void BeforeUpdate(GLFWwindow* window);
-		void Update(GLFWwindow* window);
-		void Simulate(GLFWwindow* window);
+		void BeforeUpdate();
+		void Update();
+		void Simulate();
 		void ResolveCollisions();
 		Camera& ViewCamera();
-		void AfterUpdate(GLFWwindow* window);
+		void AfterUpdate();
 		void ReloadModels();
 
 		// INSTANCES
 		ScriptingSystem scripts;
-        bool reloadHeld = false;
+        std::shared_ptr<const InputSnapshot> input = std::make_shared<InputSnapshot>();
         ScriptingSystem::Command command = ScriptingSystem::Command::Idle;
         void ScriptControl(ScriptingSystem::Command action);
 		ScriptingSystem::Frame frame;

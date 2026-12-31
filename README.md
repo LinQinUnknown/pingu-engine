@@ -121,10 +121,50 @@ Frame staging copies instance properties per script, never meshes or GPU resourc
 - **Dear ImGui** integrated as a Singleton `GuiDrawer` with `Init()`, `Draw()`, `End()` lifecycle
 - Particle System Manager panel — live control of all particle parameters
 
+### Window and input
+
+WindowSystem owns the single GLFW window. Use it on the main thread. WindowSystem installs the
+GLFW callbacks once and dispatches events to InputManager and the attached UI adapter.
+ImGui receives text and scroll even during UI capture. Its official backend still
+samples mouse state during NewFrame and detaches before shutdown. WindowSystem::Size reports
+logical dimensions, framebuffer pixels and display scale separately. OpenGL uses the
+framebuffer. Mouse look uses logical cursor deltas with no frame-time multiplier.
+
+| Default | Actions |
+|---|---|
+| Hold right mouse, WASD, Q/E, left Shift | look, forward/back, left/right, descend/rise, fast |
+| Arrows, left Ctrl/Space | cubeForward/cubeBack, cubeLeft/cubeRight, cubeDown/cubeUp |
+| P, F5 | emit, reload |
+| F10, Esc in Photo Mode | toggleHud, exitPhoto |
+
+Register actions after window creation. Bind adds an alternative physical control.
+Unbind removes all controls for that action. The manager also accepts mouse button IDs
+via InputManager::Mouse. Bindings last for the lifetime of the window.
+
+```cpp
+auto& controls = WindowSystem::Input();
+controls.Bind("jump", 'J');
+controls.Bind("jump", 'K');
+```
+
+```lua
+function Update(dt)
+    if engine.pressed("jump") then engine.emit(12) end
+    -- engine.down("jump") is held state. engine.released("jump") checks the last release.
+end
+```
+
+Legacy engine.keyDown uses numeric key codes. Named queries return false for unknown actions.
+InputManager::Consume returns the held state and all transitions since the previous consume.
+Keep feeding events when there are zero ticks, and consume once per tick to avoid replaying
+edges, scroll, text or motion. The current loop runs one tick per frame. Deliver snapshots
+to readers, never share the mutable producer across threads. ImGui capture and focus loss
+release held controls. Changing Photo Mode clears pending gameplay input.
+
 ### Camera
 - FPS-style camera with WASD + mouse look
 - Configurable FOV, near/far clip planes, movement speed, and mouse sensitivity
-- Vertical rotation clamped to [5°, 175°] to prevent gimbal flip
+- Pitch clamped to ±85° to prevent gimbal flip
 - Right-click to capture mouse; Shift for sprint speed
 
 ---
@@ -132,7 +172,9 @@ Frame staging copies instance properties per script, never meshes or GPU resourc
 ## Architecture
 
 ```
-Engine          — GLFW window lifecycle, main loop (Init / Run / End)
+Engine          — timing and viewport, forwards startup and shutdown to WindowSystem
+WindowSystem    — GLFW callbacks, window, cursor and presentation
+InputManager    — action bindings and input snapshots
 World           — scene root, owns all objects, runs Lua Init() and Update()
 XMLParser       — loads scene from XML, builds object hierarchy
 Shader          — compiles and links GLSL vertex + fragment shaders
@@ -153,7 +195,7 @@ Main loop per frame:
 BeforeDrawing   — clear color + depth buffers
   Update()      — frustum cull, collision detect, particle update, Lua Update()
   Draw()        — XML scene draw (lights first, then objects), particles, GUI
-AfterDrawing    — swap buffers, poll GLFW events
+AfterDrawing    — swap buffers (input is polled before update)
 ```
 
 ---

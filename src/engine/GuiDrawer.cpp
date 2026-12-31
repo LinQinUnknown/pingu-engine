@@ -1,5 +1,6 @@
 #include "GuiDrawer.h"
 #include "Engine.h"
+#include "WindowSystem.h"
 #include <algorithm>
 
 namespace
@@ -16,32 +17,6 @@ namespace
         ImVec4 background{0.05f, 0.1f, 0.2f, 1.0f};
     };
     Settings settings;
-    struct WindowPlacement
-    {
-        int x = 64, y = 64, width = 800, height = 600;
-    };
-    WindowPlacement windowed;
-
-    void setFullscreen(GLFWwindow* window, bool enabled)
-    {
-        if (enabled == (glfwGetWindowMonitor(window) != nullptr)) return;
-        if (enabled)
-        {
-            auto* monitor = glfwGetPrimaryMonitor();
-            const auto* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
-            if (!mode) return;
-            glfwGetWindowPos(window, &windowed.x, &windowed.y);
-            glfwGetWindowSize(window, &windowed.width, &windowed.height);
-            glfwSetWindowMonitor(window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
-        }
-        else
-        {
-            glfwSetWindowMonitor(window, nullptr, windowed.x, windowed.y,
-                                 windowed.width, windowed.height, GLFW_DONT_CARE);
-        }
-        Engine::EnableVsync(settings.vsync);
-    }
-
     const ImVec4 accent(0.32f, 0.88f, 0.78f, 1);
     const ImVec4 selected(0.06f, 0.36f, 0.34f, 1);
     constexpr ImGuiWindowFlags fixed = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
@@ -141,10 +116,9 @@ namespace
     {
         section("DISPLAY");
         if (ImGui::Checkbox("VSync", &settings.vsync)) Engine::EnableVsync(settings.vsync);
-        auto* window = glfwGetCurrentContext();
-        bool fullscreen = glfwGetWindowMonitor(window) != nullptr;
+        bool fullscreen = WindowSystem::Fullscreen();
         if (ImGui::GetContentRegionAvail().x >= 210) ImGui::SameLine(120);
-        if (ImGui::Checkbox("Fullscreen", &fullscreen)) setFullscreen(window, fullscreen);
+        if (ImGui::Checkbox("Fullscreen", &fullscreen)) WindowSystem::SetFullscreen(fullscreen);
         section("RENDERING");
         bool changed = ImGui::Checkbox("Wireframe", &settings.wireframe);
         changed |= ImGui::Checkbox("Depth test", &settings.depth);
@@ -156,7 +130,7 @@ namespace
         if (ImGui::Button("Restore defaults", ImVec2(-1, 0)))
         {
             settings = Settings{};
-            setFullscreen(window, false);
+            WindowSystem::SetFullscreen(false);
             Engine::EnableVsync(settings.vsync);
             changed = true;
         }
@@ -172,7 +146,7 @@ float GuiDrawer::particleScaleBirth = 0.5f;
 float GuiDrawer::particleScaleDeath = 0.0f;
 float GuiDrawer::particleLifeTime = 1.0f;
 
-void GuiDrawer::Init(GLFWwindow* window)
+void GuiDrawer::Init()
 {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -190,11 +164,19 @@ void GuiDrawer::Init(GLFWwindow* window)
     style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.11f, 0.44f, 0.42f, 1);
     style.Colors[ImGuiCol_ButtonActive] = selected;
     style.Colors[ImGuiCol_CheckMark] = style.Colors[ImGuiCol_SliderGrab] = accent;
-    ImGui_ImplGlfw_InitForOpenGL(window, true);
+    ImGui_ImplGlfw_InitForOpenGL(WindowSystem::Native(), false);
+    WindowSystem::UiCallbacks ui;
+    ui.key = ImGui_ImplGlfw_KeyCallback;
+    ui.button = ImGui_ImplGlfw_MouseButtonCallback;
+    ui.scroll = ImGui_ImplGlfw_ScrollCallback;
+    ui.character = ImGui_ImplGlfw_CharCallback;
+    ui.focus = ImGui_ImplGlfw_WindowFocusCallback;
+    ui.enter = ImGui_ImplGlfw_CursorEnterCallback;
+    ui.monitor = ImGui_ImplGlfw_MonitorCallback;
+    WindowSystem::SetUiCallbacks(ui);
     ImGui_ImplOpenGL3_Init("#version 330 core");
     active = Panel::Particles;
     photo = hideHud = false;
-    windowed = WindowPlacement{};
     settings = Settings{};
     Engine::EnableVsync(settings.vsync);
     applySettings();
@@ -214,6 +196,7 @@ void GuiDrawer::ClearScene()
 
 void GuiDrawer::End()
 {
+    WindowSystem::SetUiCallbacks({});
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();
@@ -242,15 +225,15 @@ void GuiDrawer::ParticlePanel()
     ImGui::PopItemWidth();
 }
 
-ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts)
+ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, const InputSnapshot& input)
 {
     Command action = Command::Idle;
     const auto& io = ImGui::GetIO();
     const float width = io.DisplaySize.x;
     if (width <= 0 || io.DisplaySize.y <= 0) return action;
 
-    if (photo && ImGui::IsKeyPressed(GLFW_KEY_F10, false)) hideHud = !hideHud;
-    if (photo && ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false)) photo = hideHud = false;
+    if (photo && input.Pressed("toggleHud")) hideHud = !hideHud;
+    if (photo && input.Pressed("exitPhoto")) photo = hideHud = false;
     if (hideHud) return action;
 
     constexpr float barHeight = 38;
@@ -323,12 +306,12 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts)
     return action;
 }
 
-ScriptingSystem::Command GuiDrawer::Draw(const ScriptingSystem* scripts)
+ScriptingSystem::Command GuiDrawer::Draw(const ScriptingSystem* scripts, const InputSnapshot& input)
 {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
-    const auto action = BuildHud(scripts);
+    const auto action = BuildHud(scripts, input);
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     return action;

@@ -1,86 +1,45 @@
 #include "Engine.h"
+#include "WindowSystem.h"
 
 GLint Engine::resX, Engine::resY;
-float Engine::aspectRatio;
+float Engine::aspectRatio = 1;
 
 double Engine::previousTime = 0.0;
 double Engine::elapsedTime = 0.0;
 double Engine::deltaTime = 0.0;
 
-int Engine::Init() 
-{
-	// Initialize GLFW
-	if (!glfwInit())
-	{
-		return -1;
-	}
+int Engine::Init() { return WindowSystem::Init(); }
+void Engine::End(GLFWwindow*) { WindowSystem::End(); }
 
-	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3); // GLFW version 3
-	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3); // GLFW version 3.3
-	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE); // GLFW uses CORE profile
-	return 0;
+GLFWwindow* Engine::CreateWindow(int width, int height, bool fullscreen)
+{
+    auto* window = WindowSystem::Open(width, height, fullscreen);
+    if (window) RefreshViewport();
+    return window;
 }
 
-void Engine::End(GLFWwindow* window) 
+void Engine::RefreshViewport()
 {
-	glfwDestroyWindow(window);
-	glfwTerminate();
-}
-
-bool Engine::CheckWindowCreatedSuccessfully(GLFWwindow* window)
-{
-	if (window == NULL)
-	{
-		std::cout << "Failed to create GLFW window." << std::endl;
-		glfwTerminate();
-		return false;
-	}
-
-	return true;
-}
-
-bool Engine::LoadGlad()
-{
-	if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
-	{
-		std::cout << "Failed to initialize GLAD" << std::endl;
-		return false;
-	}
-
-	return true;
-}
-
-GLFWwindow* Engine::CreateWindow(int resX, int resY, bool fullscreen) 
-{
-	GLFWmonitor* primaryMonitor = fullscreen ? glfwGetPrimaryMonitor() : NULL;
-	GLFWwindow* window = glfwCreateWindow(resX, resY, "Pingu Engine", primaryMonitor, NULL); // Create window
-
-	if (!CheckWindowCreatedSuccessfully(window)) return nullptr;
-	glfwMakeContextCurrent(window); // Make window's context current
-
-	if (!LoadGlad()) { glfwDestroyWindow(window); glfwTerminate(); return nullptr; }
-
-	/* TODO: resX, resYand aspectRatio are computed after each frame
-	*  If I remove next lines program will crash because it needs these variables for camera I think.
-	*/
-	// Set resolution variables for further use
-	Engine::resX = resX;
-	Engine::resY = resY;
-	Engine::aspectRatio = (float)resX / resY; // Set aspect ratio variable for further use
-	
-	return window;
+    const auto size = WindowSystem::Size();
+    resX = size.pixelsX;
+    resY = size.pixelsY;
+    if (resX > 0 && resY > 0)
+    {
+        aspectRatio = static_cast<float>(resX) / resY;
+        glViewport(0, 0, resX, resY);
+    }
 }
 
 void Engine::SetTimeValues()
 {
-	elapsedTime = glfwGetTime();
+	elapsedTime = WindowSystem::Time();
 	deltaTime = elapsedTime - previousTime;
 	previousTime = elapsedTime;
 }
 
 void Engine::EnableVsync(bool isEnabled)
 {
-	glfwSwapInterval(isEnabled);
+	WindowSystem::Vsync(isEnabled);
 }
 
 void Engine::CheckErrorCodes()

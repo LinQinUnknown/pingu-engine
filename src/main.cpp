@@ -24,12 +24,12 @@ int main(int argc, char** argv)
 	if (!window) return 2;
 
 	World world; // Create world object
-	if (!world.Init(window)) // Create prerequisites
+	if (!world.Init()) // Create prerequisites
 	{
 		Engine::End(window); // Destroy the context and release its GPU resources.
 		return 4;
 	}
-	world.Run(window); // Run main loop
+	world.Run(); // Run main loop
 	world.End(); // Terminate prerequisites
 
 	Engine::End(window); // Destroy window and terminate GLFW

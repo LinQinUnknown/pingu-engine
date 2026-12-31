@@ -20,7 +20,5 @@ class Engine
 		static double previousTime;
 		static double elapsedTime;
 		static double deltaTime;
-	private:
-		static bool CheckWindowCreatedSuccessfully(GLFWwindow* window);
-		static bool LoadGlad();
+		static void RefreshViewport();
 };
