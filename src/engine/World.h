@@ -33,7 +33,6 @@ class World
 		void ResolveCollisions();
 		Camera& ViewCamera();
 		void AfterUpdate();
-		void ReloadModels();
 
 		// INSTANCES
 		ScriptingSystem scripts;

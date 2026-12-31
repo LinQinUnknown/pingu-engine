@@ -1,50 +1,50 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<scene>        
-    <light modelPath="resources/models/sphere.obj" texturePath="">
-        <position x="-2.0" y="2.0" z="-6.0" />
-        <rotation x="0.0" y="0.0" z="0.0" />
-        <scale x="1.0" y="1.0" z="1.0" />
-        <color r="1.0" g="1.0" b="1.0" />
-        <textureDimension />
-        <interpType />
-        <wrapType />
-        <borderColor r="" g="" b="" />
-        <children />
-    </light>
+<scene version="2">
+    <!-- A light and its visible marker share one transform. Omit the renderer for an invisible source. -->
+    <gameObject id="key-light" name="Key light">
+        <transform>
+            <position x="-2" y="2" z="-6"/>
+        </transform>
+        <components>
+            <light>
+                <color r="1" g="1" b="1"/>
+            </light>
+            <meshRenderer model="resources/models/sphere.obj"/>
+        </components>
+    </gameObject>
 
-    <object modelPath="resources/models/sphere.obj" texturePath="">
-        <position x="2.0" y="2.0" z="-6.0" />
-        <rotation x="0.0" y="0.0" z="0.0" />
-        <scale x="1.0" y="1.0" z="1.0" />
-        <color r="1.0" g="0.0" b="1.0" />
-        <textureDimension>GL_TEXTURE_2D</textureDimension>
-        <interpType>GL_LINEAR</interpType>
-        <wrapType>GL_REPEAT</wrapType>
-        <borderColor r="" g="" b="" />
-        <children />
-    </object>
+    <!-- Plain colored geometry. Uncomment the script to rotate this object. -->
+    <gameObject id="sphere" name="Magenta sphere">
+        <transform>
+            <position x="2" y="2" z="-6"/>
+        </transform>
+        <components>
+            <meshRenderer model="resources/models/sphere.obj">
+                <color r="1" g="0" b="1"/>
+            </meshRenderer>
+            <!-- <script path="spin.lua"/> -->
+        </components>
+    </gameObject>
 
-    <object type="object" modelPath="resources/models/backpack.obj" texturePath="resources/textures/backpack/">
-        <position x="7.0" y="0.0" z="-15.0" />
-        <rotation x="0.0" y="0.0" z="0.0" />
-        <scale x="1.0" y="1.0" z="1.0" />
-        <color r="1.0" g="1.0" b="1.0" />
-        <textureDimension>GL_TEXTURE_2D</textureDimension>
-        <interpType>GL_LINEAR</interpType>
-        <wrapType>GL_REPEAT</wrapType>
-        <borderColor r="" g="" b="" />
-        <children />
-    </object>
+    <!-- Textured model with default rotation and scale. -->
+    <gameObject id="backpack" name="Backpack">
+        <transform>
+            <position x="7" y="0" z="-15"/>
+        </transform>
+        <components>
+            <meshRenderer model="resources/models/backpack.obj" texturePath="resources/textures/backpack/"/>
+        </components>
+    </gameObject>
 
-    <object type="object" modelPath="resources/models/scimitar.obj" texturePath="resources/textures/scimitar/">
-        <position x="-5.0" y="0.0" z="-7.0" />
-        <rotation x="-90.0" y="0.0" z="0.0" />
-        <scale x="0.1" y="0.1" z="0.1" />
-        <color r="1.0" g="1.0" b="1.0" />
-        <textureDimension>GL_TEXTURE_2D</textureDimension>
-        <interpType>GL_LINEAR</interpType>
-        <wrapType>GL_REPEAT</wrapType>
-        <borderColor r="" g="" b="" />
-        <children />
-    </object>
+    <!-- Textured model with an explicit orientation and scale. -->
+    <gameObject id="scimitar" name="Scimitar">
+        <transform>
+            <position x="-5" y="0" z="-7"/>
+            <rotation x="-90" y="0" z="0"/>
+            <scale x="0.1" y="0.1" z="0.1"/>
+        </transform>
+        <components>
+            <meshRenderer model="resources/models/scimitar.obj" texturePath="resources/textures/scimitar/"/>
+        </components>
+    </gameObject>
 </scene>

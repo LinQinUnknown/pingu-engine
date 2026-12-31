@@ -16,7 +16,7 @@ Each case runs in its own process. The read-only lua case runs from the packaged
 | Area | Tested | Remaining |
 |---|---|---|
 | CPU | Collision direction, coincident centers, camera matrices, translated frustum, geometry indices, random bounds, particle wrapping and expiry | Interactive input (#36) |
-| Files and scripting | Binary reads and errors, XML load and reset, missing scene startup, Lua demo calls, PNG decoding | Full scene validation, atomic reload (#31) |
+| Files and scripting | Binary reads and errors, XML v2 validation, graph and script attachments, missing scene startup, Lua demo calls, PNG decoding | Full scene validation, atomic reload (#31) |
 | GL | Buffer lifetime, cull state, GLSL failure paths, Phong pixel samples, OBJ import, mipmap upload, particle reuse, ImGui frame | Texture ownership and materials, transparency, GPU leak checks (#28, #29, #32, #35, #37) |
 
 Linux CI uses software rendering. Windows CI runs CPU cases and separately checks DLL loading. The existing compatibility jobs still test packaged outputs. Interactive input, native GPU drivers, performance and leak detection need additional coverage. Related work in #12 and #18.
@@ -24,18 +24,15 @@ Linux CI uses software rendering. Windows CI runs CPU cases and separately check
 ## Scene regressions
 
 * CPU on both platforms checks the demo scene's model files with Assimp and resolves diffuse images through stb. The counts lock in the current demo content. Update these expectations when intentionally changing the demo.
-* Linux GL tests use real XML, OBJ and MTL files. They check nested and sibling transforms, matrix values read back after drawing and collision separation, material uniforms across draws, per-mesh textures, and one hidden demo frame through World initialization, update, GUI and shutdown.
+* Linux GL tests use real XML, OBJ and MTL files. They check nested and sibling transforms, matrix values read back after drawing and collision separation, material uniforms across draws, per-mesh textures, and ambient-only rendering with an empty scene and one hidden demo frame through World initialization, update, GUI and shutdown.
 * The demo case copies assets to its own working directory. Delete the corresponding tests/work directory in the build tree before rerunning after resource removals.
 
 ### Reading known failures
 
-Four cases can return 77 for a recognized defect. CTest records them as skipped, never passed. Other mismatches and unexpected remaining GL errors fail normally. With the environment variable PINGU_STRICT set, these reproductions also fail. Once a fix lands, remove the corresponding exception and skip property.
+One case can return 77 for a recognized defect. CTest records them as skipped, never passed. Other mismatches and unexpected remaining GL errors fail normally. With the environment variable PINGU_STRICT set, these reproductions also fail. Once a fix lands, remove the corresponding exception and skip property.
 
 | Case | Current reproduction |
 |---|---|
-| siblings | #30 previous branch changes the sibling's x from 15 to 17 |
-| parent_transform | #30 parent scale and rotation fail to transform child offset |
-| demo_scene | GL_INVALID_OPERATION during startup, possibly related to #28. The error flag alone cannot identify its source. Frame and shutdown checks must still succeed. |
 | mesh_materials | #32 both meshes use the first diffuse map instead of separate maps |
 
 Run the strict cases with diagnostics on Linux:
@@ -46,12 +43,12 @@ PINGU_STRICT=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -L gl 
 
 ## Runtime regressions
 
-24 CPU and 27 GL cases in total. The four known failures above remain isolated.
+24 CPU and 28 GL cases in total. The known material failure above remains isolated.
 The runtime cases add the following checks.
 
 * CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.
 * GL checks context recreation, idle input, clock bookkeeping, recovery from missing and empty OBJ files, grayscale row orientation, light shader pixels and particle RGB and scale interpolation. Clock checks use GLFW time reads instead of sleep thresholds. Particle tests use sampled starting values.
-* These tests do not establish active mouse sensitivity, transparent blending, native-driver behavior, leak freedom or safe malformed texture handling. The grayscale fixture uses aligned rows and a caller-provided handle pending #28 and #29. Lua tests cover packaged startup, persistent and isolated states, diagnostics, callback failures, invalid camera writes and shutdown. lua_gameplay checks extensions, transforms, lighting and rollback. The demo checks the World bridge and shader uniforms before evaluating its known GL failure.
+* These tests do not establish active mouse sensitivity, transparent blending, native-driver behavior, leak freedom or safe malformed texture handling. The grayscale fixture uses aligned rows and a caller-provided handle pending #28 and #29. Lua tests cover packaged startup, persistent and isolated states, diagnostics, callback failures, invalid camera writes and shutdown. lua_gameplay checks extensions, transforms, lighting and rollback. The demo checks the World bridge and shader uniforms and requires clean GL startup.
 
 ## Frustum culling
 

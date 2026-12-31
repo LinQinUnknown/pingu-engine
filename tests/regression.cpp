@@ -30,7 +30,6 @@ struct RegressionAccess
         mesh.UpdateBounds();
     }
     static GLuint quad(const ParticleSystem& p) { return p.particleMesh.vao.id; }
-    static void setProgram(Model& model, GLuint id) { model.shaderID = id; }
     static auto hud(const ScriptingSystem* s = nullptr, const InputSnapshot& input = {}) { return GuiDrawer::BuildHud(s, input); }
     static GLuint program(const World& world) { return world.objectShader.id; }
     static const Mesh& cube(const World& world) { return world.meshObjects.front(); }
@@ -180,18 +179,57 @@ static void xml()
 {
     XmlParser parser;
     CHECK(parser.Init(asset("src/xml/scene.xml").c_str(), 0));
-    CHECK(parser.scene.child("light"));
-    CHECK(parser.scene.child("object"));
+    CHECK(parser.nodes.size() == 4 && parser.nodes[0].light && parser.nodes[0].renderer);
+    CHECK(parser.nodes[1].renderer->tint == glm::vec3(1, 0, 1));
     CHECK(!parser.Init("absent.xml", 0));
-    CHECK(!parser.scene);
-    for (const char* data : {"<scene>", "<wrong/>", ""})
+    for (const char* data : {"<scene>", "<wrong/>", "", "<scene/>",
+         "<scene version='1'/>", "<scene version='2'><object/></scene>",
+         "<scene version='2'><light/></scene>", "<scene version='2'><gameObject/></scene>",
+         "<scene version='2'><gameObject id='a'/><gameObject id='a'/></scene>",
+         "<scene version='2'><gameObject id='a'><components><light/><light/></components></gameObject></scene>",
+         "<scene version='2'><gameObject id='a'><components><script path='../x.lua'/></components></gameObject></scene>",
+         "<scene version='2'><gameObject id='a'><transform><scale x='1x' y='1' z='1'/></transform></gameObject></scene>"})
     {
         writeFile("bad.xml", data);
         CHECK(!parser.Init("bad.xml", 0));
-        CHECK(!parser.scene);
+        CHECK(parser.nodes.size() == 4 && parser.nodes[0].id == "key-light");
     }
-    writeFile("ok.xml", "<scene/>");
-    CHECK(parser.Init("ok.xml", 0));
+    writeFile("ok.xml", "<scene version='2'/>");
+    CHECK(parser.Init("ok.xml", 0) && parser.nodes.empty());
+
+    writeFile("nested.xml", R"(<scene version="2">
+      <gameObject id="rig" name="Example">
+        <transform><position x="5" y="0" z="0"/></transform>
+        <components><script path="target.lua"/></components>
+        <children>
+          <gameObject id="first"><components><light/></components></gameObject>
+          <gameObject id="second" name="Example">
+            <components><light/><script path="target.lua"/></components>
+          </gameObject>
+        </children>
+      </gameObject>
+    </scene>)");
+    CHECK(parser.Init("nested.xml", 0));
+    CHECK(parser.nodes.size() == 3 && parser.nodes[2].parent == 0);
+    CHECK(parser.nodes[0].children == std::vector<size_t>({1, 2}));
+    std::vector<Model> lights, objects;
+    parser.CreateModels(lights, objects);
+    CHECK(objects.empty() && lights.size() == 2 && parser.groups.size() == 1);
+    CHECK(lights[0].position.x == 5 && RegressionAccess::meshes(lights[1]).empty());
+    writeFile("scripts.txt", "");
+    writeFile("target.lua", R"(function Init()
+        assert((self.kind == "group" and self.id == "rig") or
+               (self.kind == "light" and self.id == "second"))
+        engine.set(self.kind, self.index, "visible", false)
+    end
+    function Update(dt) end)");
+    ScriptingSystem scripts;
+    ScriptingSystem::Frame frame;
+    frame.groups.resize(1);
+    frame.lights.resize(2);
+    if (!scripts.Reload("scripts.txt", frame, parser.attachments)) throw std::runtime_error(scripts.Error());
+    CHECK(!frame.groups[0].visible && frame.lights[0].visible && !frame.lights[1].visible);
+    CHECK(scripts.End(frame));
 }
 
 #include "lua_cases.inc"
@@ -634,7 +672,7 @@ int main(int argc, char** argv)
         {"hierarchy", hierarchy, true}, {"siblings", siblingIsolation, true},
         {"parent_transform", parentTransform, true}, {"transforms", transforms, true},
         {"collision_render", collisionRender, true}, {"materials", materials, true},
-        {"demo_scene", demoScene, true}, {"mesh_materials", meshMaterials, true}
+        {"ambient_scene", ambientScene, true}, {"demo_scene", demoScene, true}, {"mesh_materials", meshMaterials, true}
     };
     for (const auto& test : cases)
     {

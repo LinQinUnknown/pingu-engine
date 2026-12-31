@@ -1,6 +1,9 @@
 // The lua case runs from the packaged executable directory.
 static void script()
 {
+    XmlParser packaged;
+    CHECK(packaged.Init("src/xml/scene.xml", 0));
+    CHECK(packaged.nodes.size() == 4 && packaged.nodes.back().id == "scimitar");
     ScriptingSystem scripts;
     ScriptingSystem::Frame f;
     CHECK(scripts.Reload("src/scripts/scripts.txt", f));
