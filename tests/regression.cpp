@@ -20,6 +20,13 @@ struct RegressionAccess
 {
     static const auto& pool(const ParticleSystem& p) { return p.particles; }
     static const auto& meshes(const Model& m) { return m.meshes; }
+    static void bounds(Mesh& mesh, glm::vec3 lo, glm::vec3 hi)
+    {
+        mesh.vertices.resize(2);
+        mesh.vertices[0].coords = lo;
+        mesh.vertices[1].coords = hi;
+        mesh.UpdateBounds();
+    }
     static GLuint quad(const ParticleSystem& p) { return p.particleMesh.vao.id; }
     static void setProgram(Model& model, GLuint id) { model.shaderID = id; }
     static void frame(World& w, GLFWwindow* win)
@@ -378,6 +385,7 @@ static void gui()
 
 #include "scene_cases.inc"
 #include "runtime_cases.inc"
+#include "culling_cases.inc"
 
 int main(int argc, char** argv)
 {
@@ -397,6 +405,8 @@ int main(int argc, char** argv)
         {"texture_rows", textureRows, true},
         {"light_pixels", lightPixels, true},
         {"particle_interpolation", particleInterpolation, true},
+        {"bounds_planes", boundsPlanes, false}, {"bounds_camera", boundsCamera, false},
+        {"culled_draw", culledDraw, true},
         {"collisions", collisions, false}, {"camera", camera, false}, {"geometry", geometry, false},
         {"particles", particles, false}, {"files", files, false}, {"xml", xml, false},
         {"lua", script, false}, {"image", image, false}, {"world", world, false},

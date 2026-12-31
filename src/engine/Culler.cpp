@@ -1,9 +1,5 @@
 #include "Culler.h"
 
-glm::vec3 Culler::X, Culler::Y, Culler::Z;
-float Culler::sphereFactorX, Culler::sphereFactorY;
-float Culler::tang;
-
 void Culler::FrontFaceCulling()
 {
 	glEnable(GL_CULL_FACE);
@@ -16,81 +12,66 @@ void Culler::BackFaceCulling()
 	glCullFace(GL_BACK);
 }
 
+// OpenGL clip coordinates satisfy -w <= x,y,z <= w. Extract the six
+// inward-facing planes once per view, using GLM's column-major indexing.
+Culler::Culler(const glm::mat4& viewProjection)
+{
+    const auto rows = glm::transpose(viewProjection);
+    for (int i = 0; i < 3; ++i)
+    {
+        planes[2*i] = rows[3] + rows[i];
+        planes[2*i+1] = rows[3] - rows[i];
+    }
+}
+
+bool Culler::Visible(const Mesh& mesh, const glm::mat4& transform) const
+{
+    if (!mesh.hasBounds) return true;
+    const auto toLocal = glm::transpose(transform);
+    for (const auto& plane : planes)
+    {
+        // Test the most positive corner in local space. This handles rotation,
+        // mirrored and zero scales without inverting a singular transform.
+        const auto p = toLocal * plane;
+        const glm::vec3 corner(
+            p.x >= 0 ? mesh.boundsMax.x : mesh.boundsMin.x,
+            p.y >= 0 ? mesh.boundsMax.y : mesh.boundsMin.y,
+            p.z >= 0 ? mesh.boundsMax.z : mesh.boundsMin.z);
+        const auto terms = glm::vec3(p) * corner;
+        const float margin = 1e-5f * (1 + glm::dot(glm::abs(terms), glm::vec3(1)) + glm::abs(p.w));
+        if (glm::dot(p, glm::vec4(corner, 1)) < -margin) return false;
+    }
+    return true;
+}
+
+// Retain the scale-based query for callers using geometry-free proxies.
+bool Culler::SphereVisible(glm::vec3 center, glm::vec3 scale) const
+{
+    scale = glm::abs(scale);
+    const float radius = Utils::Get3DObjectLongestSide(scale.x, scale.y, scale.z) * 0.5f;
+    for (const auto& p : planes)
+        if (glm::dot(p, glm::vec4(center, 1)) < -radius * glm::length(glm::vec3(p)) - 1e-5f)
+            return false;
+    return true;
+}
+
 bool Culler::MeshInFrustum(Camera& camera, Mesh& mesh)
 {
-	float radius = Utils::Get3DObjectLongestSide(mesh.scale.x, mesh.scale.y, mesh.scale.z) / 2;
-
-	int status = SphereInFrustum(camera, mesh.position, radius);
-	if (status == OUTSIDE)
-	{
-		return false;
-	}
-	return true;
+    glm::mat4 view, projection;
+    camera.UpdateMatrices(view, projection);
+    const Culler frustum(projection * view);
+    if (!mesh.hasBounds) return frustum.SphereVisible(mesh.position, mesh.scale);
+    return frustum.Visible(mesh, Mesh::Transform(mesh.position, mesh.rotation, mesh.scale));
 }
 
 bool Culler::ModelInFrustum(Camera& camera, Model& model)
 {
-	float radius = Utils::Get3DObjectLongestSide(model.scale.x, model.scale.y, model.scale.z) / 2;
-
-	int status = SphereInFrustum(camera, model.position, radius);
-	if (status == OUTSIDE)
-	{
-		return false;
-	}
-	return true;
-}
-
-void Culler::ComputeSphereData(Camera& camera)
-{
-	float angleY = glm::radians(camera.fovY / 2.0f); // Compute half of the the vertical FOV in radians
-	tang = tan(angleY); // Tangent needed to calculate the height of the frustum
-	sphereFactorY = 1.0f / cos(angleY); // How small the the sphere is vertically relative to its size near the camera
-
-	float angleX = glm::atan(tang * Engine::aspectRatio); // Compute half of the the horizontal FOV in radians
-	sphereFactorX = 1.0f / cos(angleX); // How small the the sphere is horizontally relative to its size near the camera
-
-	Z = glm::normalize(camera.forward); // Already a direction in world space
-	X = glm::normalize(glm::cross(Z, camera.up)); // Right vector from camera
-	Y = glm::cross(X, Z); // Up vector from camera
-}
-
-int Culler::SphereInFrustum(Camera& camera, glm::vec3 spherePos, float radius)
-{
-	ComputeSphereData(camera);
-
-	float d; // The sphere radius length without taking perspective in consideration
-	float ax, ay, az; // Sphere center coordinates relative to camera's X, Y, Z
-	int result = INSIDE; // Sphere actual state
-
-	glm::vec3 v = spherePos - camera.position; // Vector from camera to sphere center
-
-	az = glm::dot(v, Z);
-	// Check if sphere inner radius is outside the frustum on OZ axis
-	if (az > camera.farPlane + radius or az < camera.nearPlane - radius)
-		return(OUTSIDE);
-	// Check if sphere inner radius is intersecting the frustum on OZ axis
-	if (az > camera.farPlane - radius or az < camera.nearPlane + radius)
-		result = INTERSECT;
-
-	ay = glm::dot(v, Y);
-	az *= tang; // This is now the height of the frustum
-	d = sphereFactorY * radius;
-	// Check if sphere inner radius is outside the frustum on OY axis
-	if (ay > az + d or ay < -az - d)
-		return(OUTSIDE);
-	// Check if sphere inner radius is intersecting the frustum on OY axis
-	if (ay > az - d or ay < -az + d)
-		result = INTERSECT;
-
-	ax = glm::dot(v, X);
-	az *= Engine::aspectRatio; // This is now the width of the frustum
-	d = sphereFactorX * radius;
-	// Check if sphere inner radius is outside the frustum on OX axis
-	if (ax > az + d or ax < -az - d)
-		return(OUTSIDE);
-	// Check if sphere inner radius is intersecting the frustum on OX axis
-	if (ax > az - d or ax < -az + d)
-		result = INTERSECT;
-
-	return(result);
+    glm::mat4 view, projection;
+    camera.UpdateMatrices(view, projection);
+    const Culler frustum(projection * view);
+    if (model.meshes.empty()) return frustum.SphereVisible(model.position, model.scale);
+    const auto transform = Mesh::Transform(model.position, model.rotation, model.scale);
+    for (const auto& mesh : model.meshes)
+        if (frustum.Visible(mesh, transform)) return true;
+    return false;
 }

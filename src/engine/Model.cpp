@@ -1,3 +1,4 @@
+#include "Culler.h"
 #include "Model.h"
 
 // Import mesh. Use with render method without texture parameters
@@ -101,12 +102,13 @@ void Model::DeleteTextures()
 }
 
 // Render meshes. Use with import method without texture parameters
-void Model::Draw(GLuint shaderID)
+void Model::Draw(GLuint shaderID, const Culler* frustum)
 {
-    for (GLuint i = 0; i < meshes.size(); i++)
-    {
-        meshes[i].Draw(shaderID);
-    }
+    // Use the current pose, including any collision response since import.
+    const auto transform = Mesh::Transform(position, rotation, scale);
+    for (auto& mesh : meshes)
+        if (!frustum || frustum->Visible(mesh, transform))
+            mesh.Draw(shaderID, transform, mesh.color);
 }
 
 int Model::CheckErrors(const aiScene* scene, Assimp::Importer& importer)

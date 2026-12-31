@@ -18,6 +18,7 @@
 class Mesh
 {
 	friend struct RegressionAccess;
+    friend class Culler;
 	public:
         void CreateBuffers(std::vector<VertexStruct> vertices, std::vector<GLuint> indices,
             Mesh& parent, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);
@@ -29,7 +30,9 @@ class Mesh
         void CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType, GLint wrapType);
         void CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType, glm::vec3 borderColor);
         void DeleteTextures();
+        static glm::mat4 Transform(glm::vec3 position, glm::vec3 rotation, glm::vec3 scale);
         void Draw(GLuint shaderID);
+        void Draw(GLuint shaderID, const glm::mat4& model, glm::vec3 tint);
         void Draw(GLuint shaderID, Mesh& parent, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);
 
         // Mesh data
@@ -42,6 +45,10 @@ class Mesh
         glm::vec3 scale;
         glm::vec3 color;        
     private:
+        void UpdateBounds();
+        glm::vec3 boundsMin{0.0f}, boundsMax{0.0f};
+        bool hasBounds = false;
+
         // Render data
         VAO vao;
         VBO vbo;
