@@ -71,13 +71,13 @@ void Model::Import(Model& parent, std::string modelPath, std::string texturesDir
 }
 
 // Create textures for imported models
-void Model::CreateTextures(GLuint firstTextureID)
+void Model::CreateTextures(GLuint firstTextureID, GLuint program)
 {
     for (GLuint i = 0; i < meshes.size(); i++)
     {
         meshes[i].textures = textures; // Give the parsed textures to each mesh
         // Create texture diffuse, texture specular and texture normal
-        meshes[i].CreateTextures(shaderID, firstTextureID, GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT);
+        meshes[i].CreateTextures(program, firstTextureID, GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT);
     }
 
     nextTextureID = firstTextureID + 1; // Give texture index for the next model
@@ -101,14 +101,22 @@ void Model::DeleteTextures()
     }
 }
 
+glm::mat4 Model::TransformMatrix() const
+{
+    auto matrix = parentWorld * Mesh::Transform(glm::vec3(0), rotation, scale);
+    matrix[3] = glm::vec4(position, 1);
+    return matrix;
+}
+
 // Render meshes. Use with import method without texture parameters
 void Model::Draw(GLuint shaderID, const Culler* frustum)
 {
     // Use the current pose, including any collision response since import.
-    const auto transform = Mesh::Transform(position, rotation, scale);
+    if (!visible || !ancestorsVisible) return;
+    const auto transform = TransformMatrix();
     for (auto& mesh : meshes)
         if (!frustum || frustum->Visible(mesh, transform))
-            mesh.Draw(shaderID, transform, color);
+            mesh.Draw(shaderID, transform, markerTint.value_or(color));
 }
 
 int Model::CheckErrors(const aiScene* scene, Assimp::Importer& importer)

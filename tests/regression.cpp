@@ -31,7 +31,6 @@ struct RegressionAccess
         mesh.UpdateBounds();
     }
     static GLuint quad(const ParticleSystem& p) { return p.particleMesh.vao.id; }
-    static void setProgram(Model& model, GLuint id) { model.shaderID = id; }
     static auto hud(const ScriptingSystem* s = nullptr, const InputSnapshot& input = {}) { return GuiDrawer::BuildHud(s, input); }
     static GLuint program(const World& world) { return world.objectShader.id; }
     static const Mesh& cube(const World& world) { return world.meshObjects.front(); }
@@ -181,18 +180,57 @@ static void xml()
 {
     XmlParser parser;
     CHECK(parser.Init(asset("src/xml/scene.xml").c_str(), 0));
-    CHECK(parser.scene.child("light"));
-    CHECK(parser.scene.child("object"));
+    CHECK(parser.nodes.size() == 4 && parser.nodes[0].light && parser.nodes[0].renderer);
+    CHECK(parser.nodes[1].renderer->tint == glm::vec3(1, 0, 1));
     CHECK(!parser.Init("absent.xml", 0));
-    CHECK(!parser.scene);
-    for (const char* data : {"<scene>", "<wrong/>", ""})
+    for (const char* data : {"<scene>", "<wrong/>", "", "<scene/>",
+         "<scene version='1'/>", "<scene version='2'><object/></scene>",
+         "<scene version='2'><light/></scene>", "<scene version='2'><gameObject/></scene>",
+         "<scene version='2'><gameObject id='a'/><gameObject id='a'/></scene>",
+         "<scene version='2'><gameObject id='a'><components><light/><light/></components></gameObject></scene>",
+         "<scene version='2'><gameObject id='a'><components><script path='../x.lua'/></components></gameObject></scene>",
+         "<scene version='2'><gameObject id='a'><transform><scale x='1x' y='1' z='1'/></transform></gameObject></scene>"})
     {
         writeFile("bad.xml", data);
         CHECK(!parser.Init("bad.xml", 0));
-        CHECK(!parser.scene);
+        CHECK(parser.nodes.size() == 4 && parser.nodes[0].id == "key-light");
     }
-    writeFile("ok.xml", "<scene/>");
-    CHECK(parser.Init("ok.xml", 0));
+    writeFile("ok.xml", "<scene version='2'/>");
+    CHECK(parser.Init("ok.xml", 0) && parser.nodes.empty());
+
+    writeFile("nested.xml", R"(<scene version="2">
+      <gameObject id="rig" name="Example">
+        <transform><position x="5" y="0" z="0"/></transform>
+        <components><script path="target.lua"/></components>
+        <children>
+          <gameObject id="first"><components><light/></components></gameObject>
+          <gameObject id="second" name="Example">
+            <components><light/><script path="target.lua"/></components>
+          </gameObject>
+        </children>
+      </gameObject>
+    </scene>)");
+    CHECK(parser.Init("nested.xml", 0));
+    CHECK(parser.nodes.size() == 3 && parser.nodes[2].parent == 0);
+    CHECK(parser.nodes[0].children == std::vector<size_t>({1, 2}));
+    std::vector<Model> lights, objects;
+    parser.CreateModels(lights, objects);
+    CHECK(objects.empty() && lights.size() == 2 && parser.groups.size() == 1);
+    CHECK(lights[0].position.x == 5 && RegressionAccess::meshes(lights[1]).empty());
+    writeFile("scripts.txt", "");
+    writeFile("target.lua", R"(function Init()
+        assert((self.kind == "group" and self.id == "rig") or
+               (self.kind == "light" and self.id == "second"))
+        engine.set(self.kind, self.index, "visible", false)
+    end
+    function Update(dt) end)");
+    ScriptingSystem scripts;
+    ScriptingSystem::Frame frame;
+    frame.groups.resize(1);
+    frame.lights.resize(2);
+    if (!scripts.Reload("scripts.txt", frame, parser.attachments)) throw std::runtime_error(scripts.Error());
+    CHECK(!frame.groups[0].visible && frame.lights[0].visible && !frame.lights[1].visible);
+    CHECK(scripts.End(frame));
 }
 
 #include "lua_cases.inc"
@@ -251,15 +289,53 @@ static void shaders()
     Shader s;
     auto vert = asset("src/shaders/object.vert");
     auto frag = asset("src/shaders/object.frag");
-    CHECK(!s.Create("absent", frag.c_str()));
+    auto failure = [&](const std::string& vertex, const std::string& fragment) {
+        std::ostringstream errors;
+        struct RestoreStream
+        {
+            std::streambuf* previous;
+            ~RestoreStream() { std::cerr.rdbuf(previous); }
+        } restore{std::cerr.rdbuf(errors.rdbuf())};
+        CHECK(!s.Create(vertex.c_str(), fragment.c_str()));
+        CHECK(glGetError() == GL_NO_ERROR);
+        const auto message = errors.str();
+        CHECK(message.find("[ERROR] [Shader] ") == 0);
+        CHECK(message.back() == '\n' && message.find('\0') == std::string::npos);
+        return message;
+    };
+    auto missing = failure("absent", frag);
+    CHECK(missing.find("Vertex source load failed") != std::string::npos);
+    CHECK(missing.find("absent") != std::string::npos);
+    CHECK(failure(vert, "absent").find("Fragment source load failed") != std::string::npos);
     CHECK(s.id == 0);
     objectShader(s);
     const auto old = s.id;
     writeFile("bad", "#version 330 core\ninvalid syntax");
     writeFile("mismatch", "#version 330 core\nin vec4 normal; out vec4 result; void main(){result=normal;}");
-    CHECK(!s.Create("bad", frag.c_str()));
-    CHECK(!s.Create(vert.c_str(), "bad"));
-    CHECK(!s.Create(vert.c_str(), "mismatch"));
+    CHECK(failure("bad", frag).find("Vertex compilation failed\n  File: bad\n") != std::string::npos);
+    CHECK(failure(vert, "bad").find("Fragment compilation failed\n  File: bad\n") != std::string::npos);
+    auto link = failure(vert, "mismatch");
+    CHECK(link.find("Program linking failed\n  Vertex: " + vert + "\n  Fragment: mismatch\n") != std::string::npos);
+
+    // Compare with the driver's own output. Drivers may limit #error text themselves.
+    const std::string source = "#version 330 core\n#error " + std::string(2048, 'x') + " END_OF_LOG\n";
+    writeFile("long.vert", source);
+    const auto probe = glCreateShader(GL_VERTEX_SHADER);
+    const char* code = source.c_str();
+    glShaderSource(probe, 1, &code, nullptr);
+    glCompileShader(probe);
+    GLint length = 0;
+    glGetShaderiv(probe, GL_INFO_LOG_LENGTH, &length);
+    std::string expected(static_cast<size_t>(length), '\0');
+    GLsizei written = 0;
+    glGetShaderInfoLog(probe, length, &written, expected.data());
+    glDeleteShader(probe);
+    expected.resize(static_cast<size_t>(written));
+    const auto diagnostic = failure("long.vert", frag);
+    if (expected.empty())
+        CHECK(diagnostic.find("No diagnostic provided") != std::string::npos);
+    else
+        CHECK(diagnostic.find(expected) != std::string::npos);
     CHECK(s.id == old && glIsProgram(old));
     CHECK(s.Create(asset("src/shaders/light.vert").c_str(), asset("src/shaders/light.frag").c_str()));
     CHECK(!glIsProgram(old));
@@ -635,7 +711,7 @@ int main(int argc, char** argv)
         {"hierarchy", hierarchy, true}, {"siblings", siblingIsolation, true},
         {"parent_transform", parentTransform, true}, {"transforms", transforms, true},
         {"collision_render", collisionRender, true}, {"materials", materials, true},
-        {"demo_scene", demoScene, true}, {"mesh_materials", meshMaterials, true}
+        {"ambient_scene", ambientScene, true}, {"demo_scene", demoScene, true}, {"mesh_materials", meshMaterials, true}
     };
     for (const auto& test : cases)
     {

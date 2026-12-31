@@ -10,22 +10,25 @@ static void triangleFixture()
 static std::string entity(const std::string& tag, int x, const std::string& children = "",
                           int scale = 1, int angle = 0)
 {
-    return "<" + tag + " modelPath=\"tiny.obj\"><position x=\"" + std::to_string(x) +
-        "\" y=\"0\" z=\"0\"/><rotation x=\"0\" y=\"0\" z=\"" + std::to_string(angle) +
-        "\"/><scale x=\"" + std::to_string(scale) + "\" y=\"1\" z=\"1\"/>"
-        "<color r=\"0.25\" g=\"0.5\" b=\"1\"/><children>" + children + "</children></" + tag + ">";
+    const std::string color = "<color r='0.25' g='0.5' b='1'/>";
+    return "<gameObject id='item" + std::to_string(x) + "'><transform><position x='" + std::to_string(x) +
+        "' y='0' z='0'/><rotation x='0' y='0' z='" + std::to_string(angle) +
+        "'/><scale x='" + std::to_string(scale) + "' y='1' z='1'/></transform><components>"
+        "<meshRenderer model='tiny.obj'>" + color + "</meshRenderer>" +
+        (tag == "light" ? "<light>" + color + "</light>" : "") +
+        "</components><children>" + children + "</children></gameObject>";
 }
 
 struct SceneFixture
 {
     std::vector<Model> lights, objects;
+    XmlParser parser;
     void load(const std::string& xml)
     {
         triangleFixture();
-        writeFile("fixture.xml", "<scene>" + xml + "</scene>");
-        XmlParser parser;
+        writeFile("fixture.xml", "<scene version='2'>" + xml + "</scene>");
         CHECK(parser.Init("fixture.xml", 0));
-        parser.CreateModels(parser.scene, lights, objects);
+        parser.CreateModels(lights, objects);
         for (const auto* group : {&lights, &objects})
             for (const auto& model : *group)
             {
@@ -46,18 +49,17 @@ static void sceneAssets()
     XmlParser parser;
     CHECK(parser.Init(asset("src/xml/scene.xml").c_str(), 0));
     int lights = 0, objects = 0, mapped = 0;
-    for (auto node : parser.scene.children())
+    for (const auto& node : parser.nodes)
     {
-        const std::string tag = node.name();
-        CHECK(tag == "light" || tag == "object");
-        if (tag == "light") ++lights;
+        CHECK(node.renderer);
+        if (node.light) ++lights;
         else ++objects;
-        const auto path = root / node.attribute("modelPath").value();
+        const auto path = root / node.renderer->model;
         CHECK(fs::is_regular_file(path));
         Assimp::Importer importer;
         const auto* scene = importer.ReadFile(path.string(), aiProcess_Triangulate | aiProcess_GenNormals);
         CHECK(scene && scene->mRootNode && scene->mNumMeshes > 0);
-        const std::string directory = node.attribute("texturePath").value();
+        const std::string directory = node.renderer->texturePath;
         bool found = false;
         for (unsigned i = 0; i < scene->mNumMeshes; ++i)
         {
@@ -105,8 +107,6 @@ static void siblingIsolation()
     CHECK(scene.objects[0].position.x == 10 && scene.objects[1].position.x == 12);
     CHECK(scene.objects[2].position.x == 15);
     const auto actual = scene.objects[3].position;
-    if (actual == glm::vec3(17, 0, 0))
-        throw KnownFailure{"#30 sibling inherited previous branch (x=17 instead of 15)"};
     CHECK(actual == glm::vec3(15, 0, 0));
 }
 
@@ -116,11 +116,18 @@ static void parentTransform()
     scene.load(entity("object", 10, entity("object", 2), 3, 90));
     CHECK(scene.objects.size() == 2);
     const auto& child = scene.objects[1];
-    CHECK(child.scale == glm::vec3(3, 1, 1));
-    CHECK(child.rotation.z == 90);
-    if (child.position == glm::vec3(12, 0, 0))
-        throw KnownFailure{"#30 parent scale and rotation ignored for child offset"};
+    const auto matrix = child.TransformMatrix();
+    CHECK(glm::length(matrix[0] - glm::vec4(0, 3, 0, 0)) < 1e-4f);
+    CHECK(glm::length(matrix[1] - glm::vec4(-1, 0, 0, 0)) < 1e-4f);
     CHECK(glm::length(child.position - glm::vec3(10, 6, 0)) < 1e-4f);
+    scene.objects[0].position.x += 5;
+    scene.objects[0].visible = false;
+    scene.parser.Sync(scene.lights, scene.objects);
+    CHECK(glm::length(child.position - glm::vec3(15, 6, 0)) < 1e-4f);
+    CHECK(child.visible && !child.ancestorsVisible);
+    scene.objects[0].visible = true;
+    scene.parser.Sync(scene.lights, scene.objects);
+    CHECK(child.ancestorsVisible);
 }
 
 static glm::mat4 drawnMatrix(Model& model, Shader& shader)
@@ -196,6 +203,35 @@ static void materials()
     s.Delete();
 }
 
+static void ambientScene()
+{
+    for (const auto* source : {"src/shaders", "resources/textures"})
+    {
+        fs::create_directories(source);
+        fs::copy(root / source, source, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    }
+    fs::create_directories("src/xml");
+    fs::create_directories("src/scripts");
+    writeFile("src/scripts/scripts.txt", "");
+    writeFile("src/xml/scene.xml", "<scene version='2'/>");
+    World world;
+    CHECK(world.Init());
+    CHECK(glGetError() == GL_NO_ERROR);
+    CHECK(world.modelLights.empty() && world.modelObjects.empty());
+    RegressionAccess::frame(world);
+    const auto program = RegressionAccess::program(world);
+    for (const char* name : {"material.diffuse", "material.specular"})
+    {
+        const auto location = glGetUniformLocation(program, name);
+        CHECK(location >= 0);
+        glm::vec3 value;
+        glGetUniformfv(program, location, glm::value_ptr(value));
+        CHECK(value == glm::vec3(0));
+    }
+    world.End();
+    CHECK(glGetError() == GL_NO_ERROR);
+}
+
 static void demoScene()
 {
     // Do not write imgui.ini or fixtures to the checkout.
@@ -220,8 +256,6 @@ static void demoScene()
     World world;
     CHECK(world.Init());
     CHECK(RegressionAccess::eye(world).z == 0.25f);
-    const GLenum startup = glGetError();
-    CHECK(startup == GL_NO_ERROR || startup == GL_INVALID_OPERATION);
     CHECK(glGetError() == GL_NO_ERROR);
     CHECK(world.modelLights.size() == 1 && world.modelObjects.size() == 3);
     for (const auto* group : {&world.modelLights, &world.modelObjects})
@@ -262,8 +296,6 @@ static void demoScene()
     CHECK(ImGui::GetDrawData() && ImGui::GetDrawData()->Valid);
     world.End();
     CHECK(!ImGui::GetCurrentContext());
-    if (startup == GL_INVALID_OPERATION)
-        throw KnownFailure{"#28 GL_INVALID_OPERATION during textured demo startup"};
 }
 
 static void meshMaterials()
@@ -285,8 +317,7 @@ static void meshMaterials()
     // Isolate map assignment from #28 by supplying the program and reserving names.
     GLuint names[2];
     glGenTextures(2, names);
-    RegressionAccess::setProgram(model, s.id);
-    model.CreateTextures(names[0]);
+    model.CreateTextures(names[0], s.id);
     const auto& first = meshes[0].textures;
     const auto& second = meshes[1].textures;
     CHECK(!first.empty() && !second.empty());

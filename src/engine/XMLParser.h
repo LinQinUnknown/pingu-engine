@@ -1,24 +1,52 @@
 #pragma once
-#include <glad/glad.h>
-#include <GLFW/glfw3.h>
-#include <glm/glm.hpp>
-#include "pugixml/pugiconfig.hpp"
-#include "pugixml/pugixml.hpp"
-#include <vector>
-#include <iostream>
-
 #include "Model.h"
-#include "Culler.h"
+#include "ScriptingSystem.h"
+#include <optional>
+#include <string>
+#include <vector>
+
+struct LocalTransform
+{
+    glm::vec3 position{0}, rotation{0}, scale{1};
+};
+
+struct MeshRenderer
+{
+    std::string model, texturePath;
+    std::optional<glm::vec3> tint;
+};
+
+struct LightComponent
+{
+    glm::vec3 color{1};
+};
+
+struct GameObject
+{
+    std::string id, name;
+    std::optional<size_t> parent;
+    std::vector<size_t> children;
+    LocalTransform local;
+    glm::mat4 world{1};
+    bool visible = true, effectiveVisible = true;
+    std::optional<MeshRenderer> renderer;
+    std::optional<LightComponent> light;
+    std::vector<std::string> scripts;
+
+    // Index in the corresponding gameplay view, independent of tree depth.
+    size_t slot = 0;
+    const char* Kind() const { return light ? "light" : renderer ? "model" : "group"; }
+};
 
 class XmlParser
 {
-	public:
-		bool Init(const char* path, GLuint firstTextureID);
-		void CreateModels(pugi::xml_node node, std::vector<Model>& modelLights, std::vector<Model>& modelObjects);
-
-		pugi::xml_node scene;
-	private:
-		pugi::xml_document doc;
-		GLuint firstTextureID;
-		Model parent;
+public:
+    bool Init(const char* path, GLuint firstTextureID);
+    void CreateModels(std::vector<Model>& lights, std::vector<Model>& objects, GLuint program = 0);
+    void Sync(std::vector<Model>& lights, std::vector<Model>& objects);
+    std::vector<GameObject> nodes;
+    std::vector<Model> groups;
+    std::vector<ScriptingSystem::Attachment> attachments;
+private:
+    GLuint firstTextureID = 0;
 };

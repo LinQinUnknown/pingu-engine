@@ -43,6 +43,7 @@ void World::CaptureFrame()
     capture(meshObjects, frame.meshes);
     capture(modelObjects, frame.models);
     capture(modelLights, frame.lights);
+    capture(parser.groups, frame.groups);
 }
 
 void World::ApplyFrame()
@@ -62,11 +63,13 @@ void World::ApplyFrame()
     apply(frame.meshes, meshObjects);
     apply(frame.models, modelObjects);
     apply(frame.lights, modelLights);
+    apply(frame.groups, parser.groups);
+    parser.Sync(modelLights, modelObjects);
 }
 
 void World::ScriptControl(ScriptingSystem::Command action)
 {
-    if (!scripts.Control(action, "src/scripts/scripts.txt", frame))
+    if (!scripts.Control(action, "src/scripts/scripts.txt", frame, parser.attachments))
         std::cerr << scripts.Error() << '\n';
 }
 
@@ -117,17 +120,13 @@ bool World::Init()
 	meshObjects[1].CreateBuffers(Utils::pyramidVertices, Utils::pyramidIndices, noiseTexture,
 		meshObjects[0], glm::vec3(2.0f, 0.0f, -2.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(1.0f, 1.0f, 1.0f), glm::vec3(0.0f, 1.0f, 1.0f));
 
-	// Create mesh textures
+	// Texture setup writes sampler uniforms to the current program.
+	objectShader.Use();
 	meshObjects[0].CreateTextures(objectShader.id, 0, GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT);
 	meshObjects[1].CreateTextures(objectShader.id, meshObjects[0].textures.size(), GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT);
 
 	// Create models
-	parser.CreateModels(parser.scene, modelLights, modelObjects); // Initialize models from the XML
-	if (modelLights.empty())
-	{
-		std::cerr << "ERROR: Scene requires at least one light." << std::endl;
-		return false;
-	}
+	parser.CreateModels(modelLights, modelObjects, objectShader.id);
 
 	// Initialize GUI
 	GuiDrawer::Init();
@@ -246,8 +245,12 @@ void World::Update()
 	// RENDER NORMAL OBJECTS SECTION
 	objectShader.Use(); // Use object's shader
 	// Send material data to object's shaders
-	objectShader.InitMaterial(modelLights[0].position, modelLights[0].color, eye.position,
-		frame.ambient, frame.diffuse, frame.specular, frame.shininess);
+	if (modelLights.empty())
+		objectShader.InitMaterial(eye.position + glm::vec3(0, 1, 0), glm::vec3(1), eye.position,
+			frame.ambient, glm::vec3(0), glm::vec3(0), frame.shininess);
+	else
+		objectShader.InitMaterial(modelLights.front().position, modelLights.front().color, eye.position,
+			frame.ambient, frame.diffuse, frame.specular, frame.shininess);
 	objectShader.InitMatrices(view, projection); // Send view and projection matrix to object's shaders
 
 	// Draw all objects of type MESH from the local buffers
@@ -281,7 +284,10 @@ void World::ResolveCollisions()
 {
     // The toolbar can toggle during rendering. Skip both transition edges.
     if (!frozen && !GuiDrawer::PhotoMode())
+    {
         CollisionManager::Uncollide(meshObjects, modelObjects);
+        parser.Sync(modelLights, modelObjects);
+    }
 }
 
 void World::Run()
@@ -298,11 +304,4 @@ void World::Run()
 		ResolveCollisions();
 		Engine::CheckErrorCodes(); // Check for GLAD error codes
 	}
-}
-
-void World::ReloadModels()
-{
-	if (!parser.Init("src/xml/scene.xml", meshObjects[0].textures.size() + meshObjects[1].textures.size()))
-		return;
-	parser.CreateModels(parser.scene, modelLights, modelObjects); // Initialize models from the XML
 }
