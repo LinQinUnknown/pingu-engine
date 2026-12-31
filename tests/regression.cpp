@@ -288,15 +288,53 @@ static void shaders()
     Shader s;
     auto vert = asset("src/shaders/object.vert");
     auto frag = asset("src/shaders/object.frag");
-    CHECK(!s.Create("absent", frag.c_str()));
+    auto failure = [&](const std::string& vertex, const std::string& fragment) {
+        std::ostringstream errors;
+        struct RestoreStream
+        {
+            std::streambuf* previous;
+            ~RestoreStream() { std::cerr.rdbuf(previous); }
+        } restore{std::cerr.rdbuf(errors.rdbuf())};
+        CHECK(!s.Create(vertex.c_str(), fragment.c_str()));
+        CHECK(glGetError() == GL_NO_ERROR);
+        const auto message = errors.str();
+        CHECK(message.find("[ERROR] [Shader] ") == 0);
+        CHECK(message.back() == '\n' && message.find('\0') == std::string::npos);
+        return message;
+    };
+    auto missing = failure("absent", frag);
+    CHECK(missing.find("Vertex source load failed") != std::string::npos);
+    CHECK(missing.find("absent") != std::string::npos);
+    CHECK(failure(vert, "absent").find("Fragment source load failed") != std::string::npos);
     CHECK(s.id == 0);
     objectShader(s);
     const auto old = s.id;
     writeFile("bad", "#version 330 core\ninvalid syntax");
     writeFile("mismatch", "#version 330 core\nin vec4 normal; out vec4 result; void main(){result=normal;}");
-    CHECK(!s.Create("bad", frag.c_str()));
-    CHECK(!s.Create(vert.c_str(), "bad"));
-    CHECK(!s.Create(vert.c_str(), "mismatch"));
+    CHECK(failure("bad", frag).find("Vertex compilation failed\n  File: bad\n") != std::string::npos);
+    CHECK(failure(vert, "bad").find("Fragment compilation failed\n  File: bad\n") != std::string::npos);
+    auto link = failure(vert, "mismatch");
+    CHECK(link.find("Program linking failed\n  Vertex: " + vert + "\n  Fragment: mismatch\n") != std::string::npos);
+
+    // Compare with the driver's own output. Drivers may limit #error text themselves.
+    const std::string source = "#version 330 core\n#error " + std::string(2048, 'x') + " END_OF_LOG\n";
+    writeFile("long.vert", source);
+    const auto probe = glCreateShader(GL_VERTEX_SHADER);
+    const char* code = source.c_str();
+    glShaderSource(probe, 1, &code, nullptr);
+    glCompileShader(probe);
+    GLint length = 0;
+    glGetShaderiv(probe, GL_INFO_LOG_LENGTH, &length);
+    std::string expected(static_cast<size_t>(length), '\0');
+    GLsizei written = 0;
+    glGetShaderInfoLog(probe, length, &written, expected.data());
+    glDeleteShader(probe);
+    expected.resize(static_cast<size_t>(written));
+    const auto diagnostic = failure("long.vert", frag);
+    if (expected.empty())
+        CHECK(diagnostic.find("No diagnostic provided") != std::string::npos);
+    else
+        CHECK(diagnostic.find(expected) != std::string::npos);
     CHECK(s.id == old && glIsProgram(old));
     CHECK(s.Create(asset("src/shaders/light.vert").c_str(), asset("src/shaders/light.frag").c_str()));
     CHECK(!glIsProgram(old));
