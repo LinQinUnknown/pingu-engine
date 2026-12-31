@@ -53,11 +53,10 @@ void World::ApplyFrame()
     apply(frame.lights, modelLights);
 }
 
-void World::ReloadScripts()
+void World::ScriptControl(ScriptingSystem::Command action)
 {
-    const bool loaded = scripts.Reload("src/scripts/scripts.txt", frame);
-    if (!scripts.Error().empty()) std::cerr << scripts.Error() << '\n';
-    if (loaded) std::cout << "Lua scripts loaded\n";
+    if (!scripts.Control(action, "src/scripts/scripts.txt", frame))
+        std::cerr << scripts.Error() << '\n';
 }
 
 bool World::Init(GLFWwindow* window)
@@ -123,7 +122,7 @@ bool World::Init(GLFWwindow* window)
 	// Scripts are optional. A broken script should not stop the renderer.
 	scripts.Register("keyDown", keyDown);
 	CaptureFrame();
-	ReloadScripts();
+	ScriptControl(ScriptingSystem::Command::Reload);
 	ApplyFrame();
 
 	return true;
@@ -172,7 +171,9 @@ void World::Update(GLFWwindow* window)
 {
 	CaptureFrame();
 	const bool reload = glfwGetKey(window, GLFW_KEY_F5) == GLFW_PRESS;
-	if (reload && !reloadHeld) ReloadScripts();
+	if (reload && !reloadHeld) command = ScriptingSystem::Command::Reload;
+	if (command != ScriptingSystem::Command::Idle) ScriptControl(command);
+	command = ScriptingSystem::Command::Idle;
 	reloadHeld = reload;
 	if (!scripts.Update(frame))
 		std::cerr << scripts.Error() << '\n';
@@ -259,7 +260,7 @@ void World::Update(GLFWwindow* window)
 	particleSystem.DrawParticle(objectShader.id, origin);
 
 	// Draw GUI
-	GuiDrawer::Draw();
+	command = GuiDrawer::Draw(&scripts);
 }
 
 void World::AfterUpdate(GLFWwindow* window)

@@ -30,7 +30,7 @@ struct RegressionAccess
     }
     static GLuint quad(const ParticleSystem& p) { return p.particleMesh.vao.id; }
     static void setProgram(Model& model, GLuint id) { model.shaderID = id; }
-    static void hud() { GuiDrawer::BuildHud(); }
+    static auto hud(const ScriptingSystem* s = nullptr) { return GuiDrawer::BuildHud(s); }
     static GLuint program(const World& world) { return world.objectShader.id; }
     static const Mesh& cube(const World& world) { return world.meshObjects.front(); }
     static glm::vec3 eye(const World& world) { return world.camera.position; }
@@ -364,6 +364,60 @@ static void particleGpu()
     s.Delete();
 }
 
+static void luaHud()
+{
+    GuiDrawer::Init(window);
+    GuiDrawer::Draw();
+    ScriptingSystem scripts;
+    ScriptingSystem::Frame state;
+    state.meshes.resize(1);
+    writeFile("scripts.txt", "move.lua mesh 1");
+    writeFile("move.lua", "local n=0 function Update() n=n+1 engine.setCamera(n,0,0) end");
+    using Cmd = ScriptingSystem::Command;
+    auto frame = [&](float x, float y, bool down) {
+        auto& io = ImGui::GetIO();
+        io.DisplaySize = ImVec2(800, 600);
+        io.MousePos = ImVec2(x, y);
+        io.MouseDown[0] = down;
+        io.DeltaTime = 1.f / 60;
+        ImGui::NewFrame();
+        const auto cmd = RegressionAccess::hud(&scripts);
+        ImGui::Render();
+        return cmd;
+    };
+    auto click = [&](float x, float y, Cmd expected, bool ok = true) {
+        CHECK(frame(x,y,false) == Cmd::Idle);
+        CHECK(frame(x,y,true) == Cmd::Idle);
+        const auto cmd = frame(x,y,false);
+        CHECK(cmd == expected);
+        CHECK(scripts.Control(cmd, "scripts.txt", state) == ok);
+    };
+    frame(0,0,false);
+    click(340, 18, Cmd::Idle);
+    const auto* panel = ImGui::FindWindowByName("##Lua");
+    CHECK(panel && panel->Active && (panel->Flags & ImGuiWindowFlags_NoMove));
+    click(80, 98, Cmd::Reload);
+    CHECK(scripts.Count() == 1 && scripts.InstanceName(0) == "move.lua  /  mesh 1");
+    CHECK(scripts.Update(state) && state.camera.x == 1);
+    click(80, 131, Cmd::Pause);
+    CHECK(scripts.Paused() && scripts.Update(state) && state.camera.x == 1);
+    click(80, 164, Cmd::Step);
+    CHECK(scripts.Update(state) && state.camera.x == 2);
+    CHECK(scripts.Update(state) && state.camera.x == 2);
+    writeFile("move.lua", "function Update(");
+    click(80, 98, Cmd::Reload, false);
+    CHECK(scripts.Paused() && !scripts.LastError().empty());
+    click(80, 131, Cmd::Resume);
+    CHECK(scripts.Update(state) && state.camera.x == 3 && !scripts.LastError().empty());
+    writeFile("move.lua", "function Update() engine.setCamera(42,0,0) end");
+    click(80, 98, Cmd::Reload);
+    CHECK(scripts.LastError().empty() && scripts.Update(state) && state.camera.x == 42);
+    click(240, 131, Cmd::Stop);
+    CHECK(!scripts.Count() && !scripts.Paused());
+    click(80, 131, Cmd::Idle);
+    GuiDrawer::End();
+}
+
 static void fixedHud()
 {
     GuiDrawer::Init(window);
@@ -478,7 +532,7 @@ int main(int argc, char** argv)
         {"lua", script, false}, {"image", image, false}, {"world", world, false},
         {"buffers", buffers, true}, {"shaders", shaders, true}, {"lighting", lighting, true},
         {"model", model, true}, {"texture", texture, true}, {"particle_gpu", particleGpu, true},
-        {"fixed_hud", fixedHud, true}, {"gui", gui, true}, {"scene_assets", sceneAssets, false},
+        {"lua_hud", luaHud, true}, {"fixed_hud", fixedHud, true}, {"gui", gui, true}, {"scene_assets", sceneAssets, false},
         {"hierarchy", hierarchy, true}, {"siblings", siblingIsolation, true},
         {"parent_transform", parentTransform, true}, {"transforms", transforms, true},
         {"collision_render", collisionRender, true}, {"materials", materials, true},

@@ -51,6 +51,12 @@ live scene. A manifest, load or Init error keeps the previous set and staged sce
 Update errors after a successful reload disable the failing instance. An empty list unloads all.
 Restart the executable for a fresh scene.
 
+Open **Lua** in the top bar to see the running instances, their targets and the last error.
+Start / Reload uses the F5 path. Pause freezes Lua updates only. Step runs one Lua update
+using the current frame delta and stays paused. Resume keeps local variables. Stop runs End
+and unloads the scripts. A successful reload clears old diagnostics and keeps a paused
+session paused. Camera input, rendering and physics continue independently.
+
 Each script has a persistent Lua state. Init runs once, Update receives seconds since the last
 frame after camera input and before rendering, and End runs on shutdown in reverse load order.
 Only Update is required. Callbacks return nil or a number (ignored for compatibility).

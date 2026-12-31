@@ -354,14 +354,52 @@ bool ScriptingSystem::Reload(const std::string& manifest, Frame& frame)
     return true;
 }
 
+std::string ScriptingSystem::InstanceName(size_t index) const
+{
+    const auto& instance = *scripts.at(index);
+    const auto file = std::filesystem::path(instance.path).filename().string();
+    return file + (instance.kind.empty() ? "  /  global" :
+        "  /  " + instance.kind + " " + std::to_string(instance.index));
+}
+
+bool ScriptingSystem::Control(Command command, const std::string& manifest, Frame& frame)
+{
+    switch (command)
+    {
+    case Command::Reload:
+    {
+        const bool wasPaused = paused;
+        const bool loaded = Reload(manifest, frame);
+        paused = wasPaused && !scripts.empty();
+        lastError = error;
+        return loaded && error.empty();
+    }
+    case Command::Stop:
+    {
+        const bool stopped = End(frame);
+        lastError = error;
+        return stopped;
+    }
+    case Command::Pause: paused = !scripts.empty(); break;
+    case Command::Resume: paused = false; break;
+    case Command::Step: step = paused; break;
+    case Command::Idle: break;
+    }
+    return true;
+}
+
 bool ScriptingSystem::Update(Frame& frame)
 {
     error.clear();
+    if (paused && !step) return true;
+    step = false;
     for (auto it = scripts.begin(); it != scripts.end(); )
     {
         if ((*it)->run(Script::Phase::Tick, frame, error)) ++it;
         else it = scripts.erase(it);
     }
+    if (!error.empty()) lastError = error;
+    if (scripts.empty()) paused = false;
     return error.empty();
 }
 
@@ -370,6 +408,7 @@ bool ScriptingSystem::End(Frame& frame)
     error.clear();
     for (auto it = scripts.rbegin(); it != scripts.rend(); ++it)
         (*it)->run(Script::Phase::Stop, frame, error);
+    paused = step = false;
     scripts.clear();
     return error.empty();
 }

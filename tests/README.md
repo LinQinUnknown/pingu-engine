@@ -46,7 +46,7 @@ PINGU_STRICT=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -L gl 
 
 ## Runtime regressions
 
-21 CPU and 24 GL cases in total. The four known failures above remain isolated.
+21 CPU and 25 GL cases in total. The four known failures above remain isolated.
 The runtime cases add the following checks.
 
 * CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.
@@ -60,3 +60,7 @@ CPU cases exercise cached local boxes against six clipping planes, including con
 ## Fixed HUD
 
 Use the top bar to switch panels or click the active button to hide it. Hold P to emit particles. Settings affect the current session. Fullscreen uses the primary monitor at its current video mode. Unchecking it or restoring defaults returns to the previous window placement. The fixed_hud test drives ImGui with simulated clicks, checks panel flags, resizing, retained particle values and GL state changes. Verify actual VSync pacing on a desktop where the driver honors the swap interval.
+
+The lua_hud case simulates toolbar clicks, start, pause, one update, failed reload,
+resume, successful reload and stop. A failed reload must preserve script state and
+keep the error visible across subsequent frames.

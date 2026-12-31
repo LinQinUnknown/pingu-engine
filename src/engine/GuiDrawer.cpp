@@ -4,7 +4,7 @@
 
 namespace
 {
-    enum class Panel { None, Particles, Settings };
+    enum class Panel { None, Particles, Settings, Lua };
     Panel active = Panel::Particles;
     struct Settings
     {
@@ -74,6 +74,43 @@ namespace
         if (ImGui::Button(label, ImVec2(width, 26)))
             active = current ? Panel::None : panel;
         if (current) ImGui::PopStyleColor();
+    }
+
+    using Command = ScriptingSystem::Command;
+
+    Command luaPanel(const ScriptingSystem& scripts)
+    {
+        Command action = Command::Idle;
+        const bool running = scripts.Count() > 0;
+        const bool paused = scripts.Paused();
+        ImGui::TextColored(running ? accent : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled),
+            "%s  /  %d scripts", !running ? "STOPPED" : paused ? "PAUSED" : "RUNNING",
+            static_cast<int>(scripts.Count()));
+        ImGui::Spacing();
+        if (ImGui::Button(running ? "Reload   F5" : "Start   F5", ImVec2(-1, 26)))
+            action = Command::Reload;
+        const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+        ImGui::BeginDisabled(!running);
+        if (ImGui::Button(paused ? "Resume" : "Pause", ImVec2(half, 26)))
+            action = paused ? Command::Resume : Command::Pause;
+        ImGui::SameLine();
+        if (ImGui::Button("Stop", ImVec2(-1, 26))) action = Command::Stop;
+        ImGui::EndDisabled();
+        if (paused && ImGui::Button("Step one update", ImVec2(-1, 26)))
+            action = Command::Step;
+
+        if (!scripts.LastError().empty())
+        {
+            ImGui::TextColored(ImVec4(1, 0.56f, 0.4f, 1), "LAST ERROR");
+            ImGui::TextWrapped("%s", scripts.LastError().c_str());
+        }
+        section("INSTANCES");
+        for (size_t i = 0; i < scripts.Count(); ++i)
+            ImGui::TextWrapped("%s", scripts.InstanceName(i).c_str());
+        if (!running) ImGui::TextDisabled("No scripts loaded");
+        ImGui::Spacing();
+        ImGui::TextDisabled("src/scripts/scripts.txt");
+        return action;
     }
 
     void settingsPanel()
@@ -175,11 +212,12 @@ void GuiDrawer::ParticlePanel()
     ImGui::PopItemWidth();
 }
 
-void GuiDrawer::BuildHud()
+ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts)
 {
+    Command action = Command::Idle;
     const auto& io = ImGui::GetIO();
     const float width = io.DisplaySize.x;
-    if (width <= 0 || io.DisplaySize.y <= 0) return;
+    if (width <= 0 || io.DisplaySize.y <= 0) return action;
 
     constexpr float barHeight = 38;
     ImGui::SetNextWindowPos(ImVec2(0, 0));
@@ -189,17 +227,19 @@ void GuiDrawer::BuildHud()
     if (ImGui::Begin("##PinguBar", nullptr, fixed | ImGuiWindowFlags_NoScrollbar |
                      ImGuiWindowFlags_NoScrollWithMouse))
     {
-        if (width >= 380)
+        if (width >= 410)
         {
             ImGui::AlignTextToFramePadding();
             ImGui::TextColored(accent, "PINGU");
             ImGui::SameLine(70);
         }
-        const float buttonWidth = (std::min)(104.f, (std::max)(1.f, (width - 24) / 2));
+        const float buttonWidth = (std::min)(104.f, (std::max)(1.f, (width - 32) / 3));
         tab("Particles", Panel::Particles, buttonWidth);
         ImGui::SameLine();
         tab("Settings", Panel::Settings, buttonWidth);
-        if (width >= 480)
+        ImGui::SameLine();
+        tab("Lua", Panel::Lua, buttonWidth);
+        if (width >= 585)
         {
             ImGui::SameLine(width - 175);
             ImGui::TextDisabled("%d x %d   %.0f FPS", Engine::resX, Engine::resY, io.Framerate);
@@ -209,25 +249,30 @@ void GuiDrawer::BuildHud()
     ImGui::PopStyleVar(2);
 
     const float available = io.DisplaySize.y - barHeight - 16;
-    if (active == Panel::None || available < 32 || width < 48) return;
+    if (active == Panel::None || available < 32 || width < 48) return action;
+    const bool lua = active == Panel::Lua;
     const bool particles = active == Panel::Particles;
     ImGui::SetNextWindowPos(ImVec2(8, barHeight + 8));
     ImGui::SetNextWindowSize(ImVec2((std::min)(320.f, width - 16),
-        (std::min)(available, particles ? 456.f : 316.f)));
-    if (ImGui::Begin(particles ? "##Emitter" : "##Settings", nullptr, fixed))
+        (std::min)(available, particles ? 456.f : lua ? 352.f : 316.f)));
+    if (ImGui::Begin(particles ? "##Emitter" : lua ? "##Lua" : "##Settings", nullptr, fixed))
     {
         if (particles) ParticlePanel();
-        else settingsPanel();
+        else if (!lua) settingsPanel();
+        else if (scripts) action = luaPanel(*scripts);
+        else ImGui::TextDisabled("Lua unavailable");
     }
     ImGui::End();
+    return action;
 }
 
-void GuiDrawer::Draw()
+ScriptingSystem::Command GuiDrawer::Draw(const ScriptingSystem* scripts)
 {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
-    BuildHud();
+    const auto action = BuildHud(scripts);
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    return action;
 }

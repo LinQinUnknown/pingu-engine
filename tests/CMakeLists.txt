@@ -27,7 +27,7 @@ endforeach()
 set_tests_properties(lua PROPERTIES WORKING_DIRECTORY "$<TARGET_FILE_DIR:pingu-engine>")
 option(PINGU_GL_TESTS "Run tests requiring an OpenGL 3.3 display" OFF)
 if(PINGU_GL_TESTS)
-    foreach(test IN ITEMS buffers shaders lighting model texture particle_gpu gui fixed_hud
+    foreach(test IN ITEMS buffers shaders lighting model texture particle_gpu gui fixed_hud lua_hud
                           hierarchy siblings parent_transform transforms collision_render materials demo_scene mesh_materials
                           context_restart idle_input frame_clock import_recovery
                           texture_rows light_pixels particle_interpolation culled_draw)

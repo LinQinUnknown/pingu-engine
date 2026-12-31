@@ -37,6 +37,12 @@ public:
     static Frame& Context(lua_State* state);
     bool Load(const std::string& path, Frame& frame, const std::string& kind = {}, int index = 0);
     bool Reload(const std::string& manifest, Frame& frame);
+    enum class Command { Idle, Reload, Pause, Resume, Step, Stop };
+    bool Control(Command command, const std::string& manifest, Frame& frame);
+    bool Paused() const { return paused; }
+    size_t Count() const { return scripts.size(); }
+    std::string InstanceName(size_t index) const;
+    const std::string& LastError() const { return lastError; }
     bool Update(Frame& frame);
     bool End(Frame& frame);
     const std::string& Error() const { return error; }
@@ -46,5 +52,7 @@ private:
     std::vector<Binding> bindings;
     struct Script;
     std::vector<std::unique_ptr<Script>> scripts;
-    std::string error;
+    bool paused = false;
+    bool step = false;
+    std::string error, lastError;
 };
