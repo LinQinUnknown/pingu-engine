@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include "engine/World.h"
+#include "imgui/imgui_internal.h"
 
 namespace fs = std::filesystem;
 static fs::path root;
@@ -29,6 +30,7 @@ struct RegressionAccess
     }
     static GLuint quad(const ParticleSystem& p) { return p.particleMesh.vao.id; }
     static void setProgram(Model& model, GLuint id) { model.shaderID = id; }
+    static void hud() { GuiDrawer::BuildHud(); }
     static void frame(World& w, GLFWwindow* win)
     {
         w.BeforeUpdate(win);
@@ -373,6 +375,63 @@ static void particleGpu()
     s.Delete();
 }
 
+static void fixedHud()
+{
+    GuiDrawer::Init(window);
+    GuiDrawer::Draw(); // Initialize the font atlas and platform backend.
+    auto frame = [](float x, float y, bool down, float width = 800, float height = 600) {
+        auto& io = ImGui::GetIO();
+        io.DisplaySize = ImVec2(width, height);
+        io.MousePos = ImVec2(x, y);
+        io.MouseDown[0] = down;
+        io.DeltaTime = 1.f / 60;
+        ImGui::NewFrame();
+        RegressionAccess::hud();
+        ImGui::Render();
+        CHECK(ImGui::GetDrawData()->Valid);
+    };
+    auto click = [&](float x, float y) {
+        frame(x, y, false);
+        frame(x, y, true);
+        frame(x, y, false);
+    };
+    auto panel = [](const char* name) {
+        auto* w = ImGui::FindWindowByName(name);
+        CHECK(w && w->Active);
+        CHECK((w->Flags & ImGuiWindowFlags_NoMove) && (w->Flags & ImGuiWindowFlags_NoResize));
+        return w;
+    };
+    frame(0, 0, false);
+    CHECK(panel("##PinguBar")->Pos.y == 0);
+    CHECK(panel("##Emitter")->Pos.y > 38);
+    GuiDrawer::particleLifeTime = 2.5f;
+    click(230, 18);
+    CHECK(panel("##Settings")->Pos.y > 38);
+    CHECK(!ImGui::FindWindowByName("##Emitter")->Active);
+    CHECK(glIsEnabled(GL_DEPTH_TEST) && glIsEnabled(GL_CULL_FACE));
+    // Exercise the fixed 800x600 layout with real ImGui mouse transitions.
+    click(32, 103); // VSync
+    click(32, 167); // Wireframe
+    GLint mode[2]{};
+    glGetIntegerv(GL_POLYGON_MODE, mode);
+    CHECK(mode[0] == GL_LINE);
+    click(32, 197);
+    CHECK(!glIsEnabled(GL_DEPTH_TEST));
+    click(32, 227);
+    CHECK(!glIsEnabled(GL_CULL_FACE));
+    click(90, 318);
+    glGetIntegerv(GL_POLYGON_MODE, mode);
+    CHECK(mode[0] == GL_FILL && glIsEnabled(GL_DEPTH_TEST) && glIsEnabled(GL_CULL_FACE));
+    click(230, 18);
+    CHECK(!ImGui::FindWindowByName("##Settings")->Active);
+    click(105, 18);
+    frame(0, 0, false, 300, 240);
+    const auto* emitter = panel("##Emitter");
+    CHECK(emitter->Pos.x + emitter->Size.x <= 300 && emitter->Pos.y + emitter->Size.y <= 240);
+    CHECK(GuiDrawer::particleLifeTime == 2.5f);
+    GuiDrawer::End();
+}
+
 static void gui()
 {
     GuiDrawer::Init(window);
@@ -412,7 +471,7 @@ int main(int argc, char** argv)
         {"lua", script, false}, {"image", image, false}, {"world", world, false},
         {"buffers", buffers, true}, {"shaders", shaders, true}, {"lighting", lighting, true},
         {"model", model, true}, {"texture", texture, true}, {"particle_gpu", particleGpu, true},
-        {"gui", gui, true}, {"scene_assets", sceneAssets, false},
+        {"fixed_hud", fixedHud, true}, {"gui", gui, true}, {"scene_assets", sceneAssets, false},
         {"hierarchy", hierarchy, true}, {"siblings", siblingIsolation, true},
         {"parent_transform", parentTransform, true}, {"transforms", transforms, true},
         {"collision_render", collisionRender, true}, {"materials", materials, true},

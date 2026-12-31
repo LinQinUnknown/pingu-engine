@@ -13,6 +13,7 @@ class GuiDrawer
 		static void Init(GLFWwindow* window);
 		static void End();
 		static void Draw();
+		static void ClearScene();
 
 		static ImVec4 particlePosition;
 		static ImVec4 particleColorBirth, particleColorDeath;
@@ -20,7 +21,7 @@ class GuiDrawer
 		static float particleScaleBirth, particleScaleDeath;
 		static float particleLifeTime;
 	private:
-		//static bool show_demo_window;
-		//static bool show_another_window;
-		//static ImVec4 clear_color;
+		friend struct RegressionAccess;
+		static void BuildHud();
+		static void ParticlePanel();
 };

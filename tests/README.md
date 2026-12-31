@@ -46,7 +46,7 @@ PINGU_STRICT=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -L gl 
 
 ## Runtime regressions
 
-17 CPU and 23 GL cases in total. The four known failures above remain isolated.
+17 CPU and 24 GL cases in total. The four known failures above remain isolated.
 The runtime cases add the following checks.
 
 * CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.
@@ -56,3 +56,7 @@ The runtime cases add the following checks.
 ## Frustum culling
 
 CPU cases exercise cached local boxes against six clipping planes, including contact, offset geometry, rotation, negative and zero scales, camera turns and aspect changes. The GL case moves a two-part OBJ so either part or neither part can be seen. It checks framebuffer pixels and verifies that a fully rejected model leaves the model uniform untouched. The collision_render case now requires the current transform after separation.
+
+## Fixed HUD
+
+Use the top bar to switch panels or click the active button to hide it. Hold P to emit particles. Settings affect the current session. The fixed_hud test drives ImGui with simulated clicks, checks panel flags, resizing, retained particle values and GL state changes. Verify actual VSync pacing on a desktop where the driver honors the swap interval.
