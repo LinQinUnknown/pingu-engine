@@ -15,8 +15,8 @@ Each case runs in its own process and writable directory. Tests use the same obj
 
 | Area | Tested | Remaining |
 |---|---|---|
-| CPU | Collision direction, coincident centers, camera matrices, translated frustum, geometry indices, random bounds, particle wrapping and expiry | Hierarchy, conservative bounds, interactive input (#1, #30, #36) |
-| Files and scripting | Binary reads and errors, XML load and reset, missing scene startup, Lua demo calls, PNG decoding | Full scene validation, reload, Lua errors (#31, #33) |
+| CPU | Collision direction, coincident centers, camera matrices, translated frustum, geometry indices, random bounds, particle wrapping and expiry | Conservative bounds, interactive input (#1, #30, #36) |
+| Files and scripting | Binary reads and errors, XML load and reset, missing scene startup, Lua demo calls, PNG decoding | Full scene validation, atomic reload, Lua diagnostics and cleanup (#31, #33) |
 | GL | Buffer lifetime, cull state, GLSL failure paths, Phong pixel samples, OBJ import, mipmap upload, particle reuse, ImGui frame | Texture ownership and materials, transparency, GPU leak checks (#28, #29, #32, #35, #37) |
 
 Linux CI uses software rendering. Windows CI runs CPU cases and separately checks DLL loading. The existing compatibility jobs still test packaged outputs. Interactive input, native GPU drivers, performance and leak detection need additional coverage. Related work in #12 and #18.
@@ -44,3 +44,12 @@ Run the strict cases with diagnostics on Linux:
 ```sh
 PINGU_STRICT=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -L gl -V
 ```
+
+## Runtime regressions
+
+15 CPU and 22 GL cases in total. The five known failures above remain isolated.
+The runtime cases add the following checks.
+
+* CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.
+* GL checks context recreation, idle input, clock bookkeeping, recovery from missing and empty OBJ files, grayscale row orientation, light shader pixels and particle RGB and scale interpolation. Clock checks use GLFW time reads instead of sleep thresholds. Particle tests use sampled starting values.
+* These tests do not establish active mouse sensitivity, transparent blending, native-driver behavior, leak freedom or safe malformed texture handling. The grayscale fixture uses aligned rows and a caller-provided handle pending #28 and #29. Lua recovery checks subsequent calls, not error reporting.

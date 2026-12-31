@@ -377,6 +377,7 @@ static void gui()
 }
 
 #include "scene_cases.inc"
+#include "runtime_cases.inc"
 
 int main(int argc, char** argv)
 {
@@ -384,6 +385,18 @@ int main(int argc, char** argv)
     root = argv[2];
     struct Case { const char* name; void (*run)(); bool gl; };
     const Case cases[] = {
+        {"frustum_planes", frustumPlanes, false},
+        {"camera_turn", cameraTurn, false},
+        {"unequal_radii", unequalRadii, false},
+        {"particle_motion", particleMotion, false},
+        {"lua_recovery", luaRecovery, false},
+        {"context_restart", contextRestart, true},
+        {"idle_input", idleInput, true},
+        {"frame_clock", frameClock, true},
+        {"import_recovery", importRecovery, true},
+        {"texture_rows", textureRows, true},
+        {"light_pixels", lightPixels, true},
+        {"particle_interpolation", particleInterpolation, true},
         {"collisions", collisions, false}, {"camera", camera, false}, {"geometry", geometry, false},
         {"particles", particles, false}, {"files", files, false}, {"xml", xml, false},
         {"lua", script, false}, {"image", image, false}, {"world", world, false},

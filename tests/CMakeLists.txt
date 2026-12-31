@@ -19,13 +19,16 @@ function(regression name label)
     set_tests_properties(${name} PROPERTIES WORKING_DIRECTORY "${work}" LABELS "${label}" TIMEOUT 30)
 endfunction()
 
-foreach(test IN ITEMS collisions camera geometry particles files xml lua image world scene_assets)
+foreach(test IN ITEMS collisions camera geometry particles files xml lua image world scene_assets
+                      frustum_planes camera_turn unequal_radii particle_motion lua_recovery)
     regression(${test} cpu)
 endforeach()
 option(PINGU_GL_TESTS "Run tests requiring an OpenGL 3.3 display" OFF)
 if(PINGU_GL_TESTS)
     foreach(test IN ITEMS buffers shaders lighting model texture particle_gpu gui
-                          hierarchy siblings parent_transform transforms collision_render materials demo_scene mesh_materials)
+                          hierarchy siblings parent_transform transforms collision_render materials demo_scene mesh_materials
+                          context_restart idle_input frame_clock import_recovery
+                          texture_rows light_pixels particle_interpolation)
         regression(${test} gl)
     endforeach()
     set_tests_properties(siblings parent_transform collision_render demo_scene mesh_materials PROPERTIES SKIP_RETURN_CODE 77)
