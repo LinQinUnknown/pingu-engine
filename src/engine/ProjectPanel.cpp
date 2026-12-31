@@ -35,12 +35,12 @@ void ProjectPanel::Toggle()
 
 void ProjectPanel::Browse(const fs::path& path)
 {
-    if (path.empty()) return;
+    selected.clear();
+    if (path.empty()) { pickerError = "Choose a directory."; return; }
     auto list = ProjectFiles::List(path, pickerError);
     if (!pickerError.empty()) return;
     directory = path;
     sources = std::move(list);
-    selected.clear();
     std::snprintf(location.data(), location.size(), "%s", path.u8string().c_str());
 }
 
@@ -59,7 +59,7 @@ void ProjectPanel::Picker()
     {
         const auto path = fs::u8path(location.data());
         std::error_code ec;
-        if (fs::is_regular_file(path, ec)) selected = path;
+        if (fs::is_regular_file(path, ec)) { selected = path; pickerError.clear(); }
         else Browse(path);
     }
     fs::path next;
@@ -120,7 +120,7 @@ void ProjectPanel::Draw(const InputSnapshot& input)
         ImGui::OpenPopup("Create folder");
     }
     ImGui::SameLine();
-    if (ImGui::Button("Up")) files.Open(files.Folder().parent_path());
+    if (ImGui::Button("Up")) { files.Open(files.Folder().parent_path()); search.fill(0); }
     ImGui::SameLine();
     if (ImGui::Button("Refresh")) files.Open(files.Folder());
     if (size.x > 460)
@@ -143,12 +143,16 @@ void ProjectPanel::Draw(const InputSnapshot& input)
     }
     Picker();
 
-    if (ImGui::SmallButton("Assets")) files.Open({});
+    if (ImGui::SmallButton("Assets")) { files.Open({}); search.fill(0); }
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", files.Root().u8string().c_str());
     ImGui::SameLine();
     ImGui::TextColored(mint, "/ %s", files.Folder().generic_u8string().c_str());
     ImGui::SameLine();
-    if (!files.status.empty()) ImGui::TextColored(amber, "%s", files.status.c_str());
+    if (!files.status.empty())
+    {
+        ImGui::TextColored(amber, "%s", files.status.c_str());
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", files.status.c_str());
+    }
     else ImGui::TextDisabled("Drop files here   /   Drag IMG or OBJ to Inspector");
 
     fs::path next;

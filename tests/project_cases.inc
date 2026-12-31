@@ -63,7 +63,8 @@ void RegressionAccess::projectHud()
     auto* panel = ImGui::FindWindowByName("##Project");
     auto* inspector = ImGui::FindWindowByName("##Inspector");
     CHECK(project.open && panel && panel->Active && inspector && inspector->Active);
-    CHECK(panel->Pos.y + panel->Size.y == 592 && inspector->Pos.y + inspector->Size.y < panel->Pos.y);
+    CHECK(panel->Pos.y + panel->Size.y == 592);
+    CHECK(inspector->Pos.y + inspector->Size.y < panel->Pos.y);
     InputSnapshot input;
     input.drops.push_back({10,10,{"tiny.obj"}});
     input.drops.push_back({320,520,{"green.ppm"}});

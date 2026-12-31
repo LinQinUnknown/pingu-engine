@@ -4,6 +4,7 @@
 #include "Engine.h"
 #include "WindowSystem.h"
 #include <algorithm>
+#include <cmath>
 
 namespace
 {
@@ -301,7 +302,7 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
     float available = io.DisplaySize.y - barHeight - 16;
     if (project && project->open && !photo && !hideHud && available >= 100 && width >= 100)
     {
-        const float projectHeight = (std::min)(230.f, (std::max)(110.f, available * .34f));
+        const float projectHeight = std::floor((std::min)(230.f, (std::max)(100.f, available * .34f)));
         ImGui::SetNextWindowPos({8, io.DisplaySize.y - projectHeight - 8});
         ImGui::SetNextWindowSize({width - 16, projectHeight});
         if (ImGui::Begin("##Project", nullptr, fixed)) project->Draw(input);
