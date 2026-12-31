@@ -97,7 +97,8 @@ bool XmlParser::CanMove(const std::string& id, const std::string& parent,
 }
 
 bool XmlParser::Apply(const SceneEdit& edit, std::vector<Model>& lights, std::vector<Model>& objects,
-                      ScriptingSystem& scripts, ScriptingSystem::Frame& frame, std::string& error)
+                      ScriptingSystem& scripts, ScriptingSystem::Frame& frame, std::string& error,
+                      const ProjectFiles* project)
 {
     error.clear();
     const auto* source = Find(edit.id);
@@ -153,6 +154,19 @@ bool XmlParser::Apply(const SceneEdit& edit, std::vector<Model>& lights, std::ve
         }
 
         auto& model = view(node);
+        if (change.assetKind != AssetKind::Other)
+        {
+            if (!node.renderer || !project) return reject(error, "Select a project and a mesh renderer.");
+            ProjectFiles::Path path;
+            if (!change.assetPath.empty())
+            {
+                if (!project->Resolve(std::filesystem::u8path(change.assetPath), path, error)) return false;
+                if (ProjectFiles::Kind(path) != change.assetKind) return reject(error, "Wrong asset type.");
+            }
+            if (!model.SetAsset(change.assetKind, path, error)) return false;
+            auto& field = change.assetKind == AssetKind::Geometry ? node.renderer->geometryAsset : node.renderer->diffuseAsset;
+            field = change.assetPath;
+        }
         if (change.name) node.name = *change.name;
         if (change.transform)
         {

@@ -21,6 +21,12 @@ Each case runs in its own process. The read-only lua case runs from the packaged
 
 Linux CI uses software rendering. Windows CI runs CPU cases and separately checks DLL loading. The existing compatibility jobs still test packaged outputs. Interactive input, native GPU drivers, performance and leak detection need additional coverage. Related work in #12 and #18.
 
+## Project regressions
+
+* project_files checks persistent copies, duplicate imports, traversal and symlinks.
+* project_hud drives the toolbar, desktop drop routing, ImGui drag to the Inspector and Photo Mode.
+* project_rendering samples pixels after replacement, rejection and reset of diffuse images and OBJ geometry.
+
 ## Scene regressions
 
 * scene_edits verifies world-preserving moves, rejection without mutation, inherited visibility, stale scene handles, child-first deletion, surviving Lua targets and atomic Inspector edits on nested transforms.
@@ -47,7 +53,7 @@ PINGU_STRICT=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -L gl 
 
 ## Runtime regressions
 
-25 CPU and 30 GL cases in total. The known material failure above remains isolated.
+26 CPU and 32 GL cases in total. The known material failure above remains isolated.
 The runtime cases add the following checks.
 
 * CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.

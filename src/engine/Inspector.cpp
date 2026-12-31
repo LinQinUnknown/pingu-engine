@@ -26,6 +26,29 @@ namespace
         return changed;
     }
 
+    void assetSlot(const char* title, AssetKind kind, const std::string& current, InspectorChanges& edit)
+    {
+        ImGui::PushID(title);
+        const char* type = kind == AssetKind::Image ? "PINGU_IMAGE" : "PINGU_OBJ";
+        ImGui::Button(title, {current.empty() ? -1.f : -70.f, 24});
+        if (ImGui::BeginDragDropTarget())
+        {
+            if (const auto* payload = ImGui::AcceptDragDropPayload(type))
+            {
+                edit.assetKind = kind;
+                edit.assetPath = static_cast<const char*>(payload->Data);
+            }
+            ImGui::EndDragDropTarget();
+        }
+        if (!current.empty())
+        {
+            ImGui::SameLine();
+            if (ImGui::Button("Reset", {-1,24})) edit.assetKind = kind;
+            ImGui::TextWrapped("%s", current.c_str());
+        }
+        ImGui::PopID();
+    }
+
     void worldValues(const glm::mat4& m)
     {
         const char* labels[] = {"Axis X", "Axis Y", "Axis Z", "Position"};
@@ -70,6 +93,13 @@ void HierarchyPanel::Inspector()
         if (!scene.nodes[*node.parent].effectiveVisible) ImGui::TextDisabled("Hidden by ancestor");
     }
 
+    if (node.renderer)
+    {
+        ImGui::TextColored(mint, "PROJECT ASSETS");
+        assetSlot("Diffuse   /   Drop image", AssetKind::Image, node.renderer->diffuseAsset, changes);
+        assetSlot("Geometry   /   Drop OBJ", AssetKind::Geometry, node.renderer->geometryAsset, changes);
+    }
+
     constexpr auto open = ImGuiTreeNodeFlags_DefaultOpen;
     if (ImGui::CollapsingHeader("Transform   /   Local", open))
     {
@@ -107,13 +137,13 @@ void HierarchyPanel::Inspector()
             ImGui::SetNextItemWidth(-1);
             if (ImGui::ColorEdit3("##tint", &tint.x)) changes.tint = tint;
         }
-        ImGui::TextWrapped("Model   %s", renderer.model.c_str());
-        if (!renderer.texturePath.empty()) ImGui::TextWrapped("Textures   %s", renderer.texturePath.c_str());
+        ImGui::TextWrapped("Original model   %s", renderer.model.c_str());
+        if (!renderer.texturePath.empty()) ImGui::TextWrapped("Original textures   %s", renderer.texturePath.c_str());
     }
     if (!node.scripts.empty() && ImGui::CollapsingHeader("Lua scripts", open))
         for (const auto& file : node.scripts) ImGui::BulletText("%s", file.c_str());
 
-    if (changes.name || changes.transform || changes.lightColor || changes.tint || changes.followLight)
+    if (changes.name || changes.transform || changes.lightColor || changes.tint || changes.followLight || changes.assetKind != AssetKind::Other)
         pending = std::move(edit);
     ImGui::PopID();
 }

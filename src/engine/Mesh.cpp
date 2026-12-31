@@ -209,11 +209,23 @@ void Mesh::Draw(GLuint shaderID, Mesh& parent, glm::vec3 position, glm::vec3 rot
     Draw(shaderID, Transform(position + parent.position, rotation + parent.rotation, scale * parent.scale), color);
 }
 
-void Mesh::Draw(GLuint shaderID, const glm::mat4& model, glm::vec3 tint)
+void Mesh::Draw(GLuint shaderID, const glm::mat4& model, glm::vec3 tint, GLuint diffuseOverride)
 {
-    Utils::Send1i_Uniform(shaderID, "hasTexture", hasTexture);
+    Utils::Send1i_Uniform(shaderID, "hasTexture", diffuseOverride != 0 || hasTexture);
     Utils::SendMatrix4x4_Uniform(shaderID, "model", model); // Send view matrix as uniform to the GPU
     Utils::Send3f_Uniform(shaderID, "objColor", tint); // Send color as uniform to the GPU
+
+    if (diffuseOverride)
+    {
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, diffuseOverride);
+        Utils::Send1i_Uniform(shaderID, "texture_diffuse1", 0);
+        vao.Bind();
+        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(indices.size()), GL_UNSIGNED_INT, nullptr);
+        vao.Unbind();
+        glBindTexture(GL_TEXTURE_2D, 0);
+        return;
+    }
 
     // Draw mesh
     vao.Bind();

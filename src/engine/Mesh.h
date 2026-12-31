@@ -32,7 +32,7 @@ class Mesh
         void DeleteTextures();
         static glm::mat4 Transform(glm::vec3 position, glm::vec3 rotation, glm::vec3 scale);
         void Draw(GLuint shaderID);
-        void Draw(GLuint shaderID, const glm::mat4& model, glm::vec3 tint);
+        void Draw(GLuint shaderID, const glm::mat4& model, glm::vec3 tint, GLuint diffuseOverride = 0);
         void Draw(GLuint shaderID, Mesh& parent, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);
 
         // Mesh data

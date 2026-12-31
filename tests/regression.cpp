@@ -42,6 +42,7 @@ struct RegressionAccess
     }
     static void photoMode();
     static void hierarchyHud();
+    static void projectHud();
     static bool ready(const ParticleSystem& p) { return p.buffersReady; }
 };
 
@@ -675,6 +676,7 @@ static void gui()
 
 #include "scene_cases.inc"
 #include "hierarchy_cases.inc"
+#include "project_cases.inc"
 #include "runtime_cases.inc"
 #include "culling_cases.inc"
 #include "input_cases.inc"
@@ -709,6 +711,8 @@ int main(int argc, char** argv)
         {"buffers", buffers, true}, {"shaders", shaders, true}, {"lighting", lighting, true},
         {"model", model, true}, {"texture", texture, true}, {"particle_gpu", particleGpu, true},
         {"photo_mode", RegressionAccess::photoMode, true}, {"lua_hud", luaHud, true}, {"fixed_hud", fixedHud, true}, {"gui", gui, true}, {"scene_assets", sceneAssets, false},
+        {"project_files", projectFiles, false}, {"project_hud", RegressionAccess::projectHud, true},
+        {"project_rendering", projectRendering, true},
         {"scene_edits", sceneEdits, false}, {"hierarchy_hud", RegressionAccess::hierarchyHud, true},
         {"hierarchy_pixels", hierarchyPixels, true}, {"hierarchy", hierarchy, true}, {"siblings", siblingIsolation, true},
         {"parent_transform", parentTransform, true}, {"transforms", transforms, true},

@@ -1,8 +1,10 @@
 #include "GuiDrawer.h"
 #include "HierarchyPanel.h"
+#include "ProjectPanel.h"
 #include "Engine.h"
 #include "WindowSystem.h"
 #include <algorithm>
+#include <cmath>
 
 namespace
 {
@@ -226,7 +228,7 @@ void GuiDrawer::ParticlePanel()
     ImGui::PopItemWidth();
 }
 
-ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, const InputSnapshot& input, HierarchyPanel* hierarchy)
+ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, const InputSnapshot& input, HierarchyPanel* hierarchy, ProjectPanel* project)
 {
     Command action = Command::Idle;
     const auto& io = ImGui::GetIO();
@@ -261,13 +263,14 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
         }
         else
         {
-            if (width >= 640)
+            const bool brand = width >= (project ? 748 : 640);
+            if (brand)
             {
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextColored(accent, "PINGU");
                 ImGui::SameLine(70);
             }
-            const float buttonWidth = (std::min)(104.f, (std::max)(1.f, (width - (width >= 640 ? 112 : 48)) / 5));
+            const float buttonWidth = (std::min)(104.f, (std::max)(1.f, (width - (brand ? 118 : 56)) / (project ? 6 : 5)));
             tab("Particles", Panel::Particles, buttonWidth);
             ImGui::SameLine();
             tab("Settings", Panel::Settings, buttonWidth);
@@ -278,8 +281,16 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
                 photo = true;
             ImGui::SameLine();
             tab(width < 400 ? "Tree" : "Hierarchy", Panel::Hierarchy, buttonWidth);
+            if (project)
+            {
+                ImGui::SameLine();
+                const bool current = project->open;
+                if (current) ImGui::PushStyleColor(ImGuiCol_Button, selected);
+                if (ImGui::Button("Project", {buttonWidth, 26})) project->Toggle();
+                if (current) ImGui::PopStyleColor();
+            }
         }
-        if (width >= 825)
+        if (width >= (project ? 940 : 825))
         {
             ImGui::SameLine(width - 175);
             ImGui::TextDisabled("%d x %d   %.0f FPS", Engine::resX, Engine::resY, io.Framerate);
@@ -288,7 +299,16 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
     ImGui::End();
     ImGui::PopStyleVar(2);
 
-    const float available = io.DisplaySize.y - barHeight - 16;
+    float available = io.DisplaySize.y - barHeight - 16;
+    if (project && project->open && !photo && !hideHud && available >= 100 && width >= 100)
+    {
+        const float projectHeight = std::floor((std::min)(230.f, (std::max)(100.f, available * .34f)));
+        ImGui::SetNextWindowPos({8, io.DisplaySize.y - projectHeight - 8});
+        ImGui::SetNextWindowSize({width - 16, projectHeight});
+        if (ImGui::Begin("##Project", nullptr, fixed)) project->Draw(input);
+        ImGui::End();
+        available -= projectHeight + 8;
+    }
     if (hideHud || (!photo && active == Panel::None) || available < 32 || width < 48) return action;
     const bool tree = !photo && active == Panel::Hierarchy;
     if (!tree && hierarchy) hierarchy->CancelDrag();
@@ -326,12 +346,12 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
     return action;
 }
 
-ScriptingSystem::Command GuiDrawer::Draw(const ScriptingSystem* scripts, const InputSnapshot& input, HierarchyPanel* hierarchy)
+ScriptingSystem::Command GuiDrawer::Draw(const ScriptingSystem* scripts, const InputSnapshot& input, HierarchyPanel* hierarchy, ProjectPanel* project)
 {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
-    const auto action = BuildHud(scripts, input, hierarchy);
+    const auto action = BuildHud(scripts, input, hierarchy, project);
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     return action;
