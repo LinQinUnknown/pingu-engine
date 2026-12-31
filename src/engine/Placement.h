@@ -19,6 +19,8 @@ public:
     Model Take();
 private:
     Model preview{};
+    glm::vec3 lastAxis{0};
+    float support = 0;
     std::string asset;
     size_t generation = 0;
     bool ready = false;

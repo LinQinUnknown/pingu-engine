@@ -190,6 +190,33 @@ void Mesh::UpdateBounds()
     }
 }
 
+// Conservative ray rejection before testing the individual triangles.
+bool Mesh::IntersectsBounds(const glm::mat4& world, glm::vec3 start, glm::vec3 direction, float distance) const
+{
+    if (!hasBounds) return true;
+    const auto center = glm::vec3(world * glm::vec4((boundsMin + boundsMax) * .5f, 1));
+    const auto half = (boundsMax - boundsMin) * .5f;
+    const auto extent = glm::abs(glm::vec3(world[0])) * half.x +
+                        glm::abs(glm::vec3(world[1])) * half.y +
+                        glm::abs(glm::vec3(world[2])) * half.z + glm::vec3(1e-5f);
+    float nearT = 0, farT = distance;
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto offset = center[i] - start[i];
+        if (direction[i] == 0.f)
+        {
+            if (glm::abs(offset) > extent[i]) return false;
+            continue;
+        }
+        const float a = (offset - extent[i]) / direction[i];
+        const float b = (offset + extent[i]) / direction[i];
+        nearT = glm::max(nearT, glm::min(a, b));
+        farT = glm::min(farT, glm::max(a, b));
+        if (nearT > farT) return false;
+    }
+    return true;
+}
+
 glm::mat4 Mesh::Transform(glm::vec3 position, glm::vec3 rotation, glm::vec3 scale)
 {
     return glm::translate(glm::mat4(1.0f), position) *

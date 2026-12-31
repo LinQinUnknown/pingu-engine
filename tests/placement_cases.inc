@@ -31,6 +31,7 @@ void RegressionAccess::placement()
         m.rotation = glm::vec3(0);
         m.scale = glm::vec3(1);
     }
+    for (auto& m : surfaces) m.UpdateBounds();
     surfaces[2].visible = false;
     preview.Aim({400,300},{800,600},w.view,w.projection,surfaces,{}, {},false);
     CHECK(std::abs(preview.Preview().position.z+3) < 1e-4f);
@@ -111,10 +112,20 @@ void RegressionAccess::placement()
     w.CaptureFrame();
     CHECK(w.frame.models.size() == 2);
     start();
-    frame(550,202,true);
-    frame(550,202,false);
+    frame(550,222,true);
+    frame(550,222,false);
     CHECK(w.hierarchy.pending && w.hierarchy.pending->changes.assetKind == AssetKind::Geometry);
     CHECK(w.modelObjects.size() == 2);
+    // Stale scene and release outside the viewport must not create another instance.
+    w.hierarchy.pending.reset();
+    start();
+    frame(420,250,true);
+    CHECK(preview.Active());
+    frame(-10,-10,false);
+    CHECK(!preview.Active() && w.modelObjects.size() == 2);
+    CHECK(preview.Begin(w.project.files,"shape.obj",w.parser.generation-1,error));
+    CHECK(w.parser.Place(preview, std::nullopt, w.modelLights, w.modelObjects, error).empty());
+    preview.Cancel();
     for (auto& m : w.modelObjects) m.DeleteBuffers();
     w.lightShader.Delete();
     GuiDrawer::End();

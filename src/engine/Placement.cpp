@@ -15,6 +15,7 @@ namespace
 
         void Test(const Mesh& mesh, const glm::mat4& world)
         {
+            if (!mesh.IntersectsBounds(world, start, direction, distance)) return;
             // Double-sided Moller-Trumbore in world space also handles mirrored and scaled parents.
             auto point = [&](size_t i) {
                 return glm::vec3(world * glm::vec4(mesh.vertices[mesh.indices[i]].coords, 1));
@@ -46,6 +47,7 @@ namespace
 bool Placement::Begin(const ProjectFiles& files, const std::string& path, size_t revision, std::string& error)
 {
     Cancel();
+    lastAxis = glm::vec3(0);
     asset = path;
     generation = revision;
     ProjectFiles::Path file;
@@ -126,10 +128,15 @@ void Placement::Aim(glm::vec2 cursor, glm::vec2 display, const glm::mat4& view, 
         contact = grid - ray.normal * glm::dot(grid - contact, ray.normal);
     }
     const auto rotation = glm::mat3(Mesh::Transform(glm::vec3(0), preview.rotation, glm::vec3(1)));
-    float support = (std::numeric_limits<float>::max)();
-    for (const auto& mesh : preview.meshes)
-        for (const auto& vertex : mesh.vertices)
-            support = (std::min)(support, glm::dot(rotation * vertex.coords, ray.normal));
+    const auto axis = glm::transpose(rotation) * ray.normal;
+    if (axis != lastAxis)
+    {
+        support = (std::numeric_limits<float>::max)();
+        for (const auto& mesh : preview.meshes)
+            for (const auto& vertex : mesh.vertices)
+                support = (std::min)(support, glm::dot(vertex.coords, axis));
+        lastAxis = axis;
+    }
     preview.position = contact - ray.normal * support;
 }
 

@@ -30,6 +30,7 @@ class Mesh
         void CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType, GLint wrapType);
         void CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType, glm::vec3 borderColor);
         void DeleteTextures();
+        bool IntersectsBounds(const glm::mat4& world, glm::vec3 start, glm::vec3 direction, float distance) const;
         static glm::mat4 Transform(glm::vec3 position, glm::vec3 rotation, glm::vec3 scale);
         void Draw(GLuint shaderID);
         void Draw(GLuint shaderID, const glm::mat4& model, glm::vec3 tint, GLuint diffuseOverride = 0);
