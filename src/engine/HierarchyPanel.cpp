@@ -15,25 +15,6 @@ namespace
         return node.id;
     }
 
-    void details(const GameObject& node)
-    {
-        ImGui::Separator();
-        ImGui::TextColored(mint, "%s", label(node).c_str());
-        ImGui::SameLine();
-        ImGui::TextDisabled("ID  %s", node.id.c_str());
-        const auto& t = node.local;
-        auto vector = [](const char* title, glm::vec3 v) {
-            ImGui::Text("%-13s %7.2f %7.2f %7.2f", title, v.x, v.y, v.z);
-        };
-        vector("Local pos", t.position);
-        vector("Rotation deg", t.rotation);
-        vector("Local scale", t.scale);
-        vector("World pos", glm::vec3(node.world[3]));
-        // Show the exact basis even for sheared or mirrored world transforms.
-        vector("World X", glm::vec3(node.world[0]));
-        vector("World Y", glm::vec3(node.world[1]));
-        vector("World Z", glm::vec3(node.world[2]));
-    }
 }
 
 void HierarchyPanel::CancelDrag()
@@ -123,7 +104,7 @@ void HierarchyPanel::Row(const GameObject& node, int depth)
         for (auto child : node.children) Row(scene.nodes[child], depth + 1);
 }
 
-void HierarchyPanel::Draw()
+void HierarchyPanel::Draw(bool stacked)
 {
     if (generation != scene.generation)
     {
@@ -151,9 +132,8 @@ void HierarchyPanel::Draw()
         ImGui::TextWrapped("%s", error.c_str());
         ImGui::PopStyleColor();
     }
-    const auto* selected = scene.Find(selection);
     const float space = ImGui::GetContentRegionAvail().y;
-    const float footer = selected ? 171.f : 24.f;
+    const float footer = stacked && HasSelection() ? space * .57f : 24.f;
     if (ImGui::BeginChild("Tree", {0, (std::max)(68.f, space - footer)}, true))
     {
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {5, 4});
@@ -163,8 +143,12 @@ void HierarchyPanel::Draw()
         ImGui::PopStyleVar();
     }
     ImGui::EndChild();
-    if (selected) details(*selected);
-    else ImGui::TextDisabled("Select for transforms. Drag a name to move.");
+    if (stacked && HasSelection())
+    {
+        if (ImGui::BeginChild("Inspector", {0, 0}, true)) Inspector();
+        ImGui::EndChild();
+    }
+    else ImGui::TextDisabled("Select to inspect. Drag a name to move.");
     if (!ImGui::IsMouseDown(0)) { drag.clear(); pressed.clear(); }
     else if (!drag.empty())
         ImGui::GetForegroundDrawList()->AddText({ImGui::GetIO().MousePos.x+14, ImGui::GetIO().MousePos.y+14},

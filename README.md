@@ -48,6 +48,22 @@ system are outside the XML tree.
   before reading or writing an object. Accessing a deleted target raises an error.
   F5 skips manifest entries for deleted targets until the scene restarts.
 
+### Inspector
+
+Select an XML object in **Hierarchy** to open its fixed Inspector on the right.
+On narrow displays it sits below the tree. Close it with **X** to clear
+selection. Photo Mode hides both panels and restores the selection on exit.
+
+- Edit the display name and local visibility without changing the stable ID.
+- Drag the X, Y and Z fields or Ctrl-click to type local position, rotation in
+  degrees and scale. Reset restores zero position and rotation and unit scale.
+  Negative scale is supported. Use visibility to hide an object instead of zero scale.
+- Expand **World transform** to read the derived position and basis vectors.
+- Edit renderer tint or light color. A marker can follow the light or use its
+  own tint. Asset paths and attached Lua filenames are read-only.
+- Edits apply to the live scene after the UI frame. Gameplay scripts and
+  collisions can change values again. Restarting restores the source XML.
+
 ### Photo Mode
 
 Click **Photo Mode** to freeze world time, Lua callbacks, particle emission and aging,
