@@ -30,7 +30,6 @@ struct RegressionAccess
         mesh.UpdateBounds();
     }
     static GLuint quad(const ParticleSystem& p) { return p.particleMesh.vao.id; }
-    static void setProgram(Model& model, GLuint id) { model.shaderID = id; }
     static auto hud(const ScriptingSystem* s = nullptr, const InputSnapshot& input = {}) { return GuiDrawer::BuildHud(s, input); }
     static GLuint program(const World& world) { return world.objectShader.id; }
     static const Mesh& cube(const World& world) { return world.meshObjects.front(); }

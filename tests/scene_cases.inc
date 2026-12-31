@@ -317,8 +317,7 @@ static void meshMaterials()
     // Isolate map assignment from #28 by supplying the program and reserving names.
     GLuint names[2];
     glGenTextures(2, names);
-    RegressionAccess::setProgram(model, s.id);
-    model.CreateTextures(names[0]);
+    model.CreateTextures(names[0], s.id);
     const auto& first = meshes[0].textures;
     const auto& second = meshes[1].textures;
     CHECK(!first.empty() && !second.empty());
