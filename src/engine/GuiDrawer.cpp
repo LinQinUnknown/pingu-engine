@@ -15,6 +15,32 @@ namespace
         ImVec4 background{0.05f, 0.1f, 0.2f, 1.0f};
     };
     Settings settings;
+    struct WindowPlacement
+    {
+        int x = 64, y = 64, width = 800, height = 600;
+    };
+    WindowPlacement windowed;
+
+    void setFullscreen(GLFWwindow* window, bool enabled)
+    {
+        if (enabled == (glfwGetWindowMonitor(window) != nullptr)) return;
+        if (enabled)
+        {
+            auto* monitor = glfwGetPrimaryMonitor();
+            const auto* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+            if (!mode) return;
+            glfwGetWindowPos(window, &windowed.x, &windowed.y);
+            glfwGetWindowSize(window, &windowed.width, &windowed.height);
+            glfwSetWindowMonitor(window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+        }
+        else
+        {
+            glfwSetWindowMonitor(window, nullptr, windowed.x, windowed.y,
+                                 windowed.width, windowed.height, GLFW_DONT_CARE);
+        }
+        Engine::EnableVsync(settings.vsync);
+    }
+
     const ImVec4 accent(0.32f, 0.88f, 0.78f, 1);
     const ImVec4 selected(0.06f, 0.36f, 0.34f, 1);
     constexpr ImGuiWindowFlags fixed = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
@@ -54,6 +80,10 @@ namespace
     {
         section("DISPLAY");
         if (ImGui::Checkbox("VSync", &settings.vsync)) Engine::EnableVsync(settings.vsync);
+        auto* window = glfwGetCurrentContext();
+        bool fullscreen = glfwGetWindowMonitor(window) != nullptr;
+        if (ImGui::GetContentRegionAvail().x >= 210) ImGui::SameLine(120);
+        if (ImGui::Checkbox("Fullscreen", &fullscreen)) setFullscreen(window, fullscreen);
         section("RENDERING");
         bool changed = ImGui::Checkbox("Wireframe", &settings.wireframe);
         changed |= ImGui::Checkbox("Depth test", &settings.depth);
@@ -65,6 +95,7 @@ namespace
         if (ImGui::Button("Restore defaults", ImVec2(-1, 0)))
         {
             settings = Settings{};
+            setFullscreen(window, false);
             Engine::EnableVsync(settings.vsync);
             changed = true;
         }
@@ -101,6 +132,7 @@ void GuiDrawer::Init(GLFWwindow* window)
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init("#version 330 core");
     active = Panel::Particles;
+    windowed = WindowPlacement{};
     settings = Settings{};
     Engine::EnableVsync(settings.vsync);
     applySettings();

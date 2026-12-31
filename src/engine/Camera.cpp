@@ -18,6 +18,12 @@ void Camera::TreatInputs(GLFWwindow* window, double deltaTime)
 	// When right click is pressed
 	if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS)
 	{
+		// Cursor positions use logical window units, including after a mode switch.
+		int w, h;
+		glfwGetWindowSize(window, &w, &h);
+		if (w <= 0 || h <= 0) return;
+		width = static_cast<GLuint>(w);
+		height = static_cast<GLuint>(h);
 		glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_HIDDEN); // Hide cursor
 
 		if (firstClick)

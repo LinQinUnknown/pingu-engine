@@ -59,4 +59,4 @@ CPU cases exercise cached local boxes against six clipping planes, including con
 
 ## Fixed HUD
 
-Use the top bar to switch panels or click the active button to hide it. Hold P to emit particles. Settings affect the current session. The fixed_hud test drives ImGui with simulated clicks, checks panel flags, resizing, retained particle values and GL state changes. Verify actual VSync pacing on a desktop where the driver honors the swap interval.
+Use the top bar to switch panels or click the active button to hide it. Hold P to emit particles. Settings affect the current session. Fullscreen uses the primary monitor at its current video mode. Unchecking it or restoring defaults returns to the previous window placement. The fixed_hud test drives ImGui with simulated clicks, checks panel flags, resizing, retained particle values and GL state changes. Verify actual VSync pacing on a desktop where the driver honors the swap interval.

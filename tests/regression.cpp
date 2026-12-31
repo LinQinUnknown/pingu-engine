@@ -411,6 +411,19 @@ static void fixedHud()
     CHECK(glIsEnabled(GL_DEPTH_TEST) && glIsEnabled(GL_CULL_FACE));
     // Exercise the fixed 800x600 layout with real ImGui mouse transitions.
     click(32, 103); // VSync
+    int x, y, w, h;
+    glfwGetWindowPos(window, &x, &y);
+    glfwGetWindowSize(window, &w, &h);
+    click(142, 103); // Fullscreen
+    CHECK(glfwGetWindowMonitor(window) == glfwGetPrimaryMonitor());
+    CHECK(glfwGetCurrentContext() == window && glGetString(GL_VERSION));
+    click(142, 103);
+    CHECK(!glfwGetWindowMonitor(window));
+    int restoredX, restoredY, restoredW, restoredH;
+    glfwGetWindowPos(window, &restoredX, &restoredY);
+    glfwGetWindowSize(window, &restoredW, &restoredH);
+    CHECK(restoredW == w && restoredH == h);
+    CHECK(restoredX == x && restoredY == y);
     click(32, 167); // Wireframe
     GLint mode[2]{};
     glGetIntegerv(GL_POLYGON_MODE, mode);
@@ -419,7 +432,10 @@ static void fixedHud()
     CHECK(!glIsEnabled(GL_DEPTH_TEST));
     click(32, 227);
     CHECK(!glIsEnabled(GL_CULL_FACE));
+    click(142, 103);
+    CHECK(glfwGetWindowMonitor(window));
     click(90, 318);
+    CHECK(!glfwGetWindowMonitor(window));
     glGetIntegerv(GL_POLYGON_MODE, mode);
     CHECK(mode[0] == GL_FILL && glIsEnabled(GL_DEPTH_TEST) && glIsEnabled(GL_CULL_FACE));
     click(230, 18);
