@@ -39,12 +39,15 @@ namespace
 void HierarchyPanel::CancelDrag()
 {
     drag.clear();
+    pressed.clear();
     cancelled = true;
 }
 
 void HierarchyPanel::Target(const std::string& id)
 {
-    if (drag.empty() || !ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) return;
+    // Hover ownership can remain with the source until mouse-up. Hit-test
+    // the clipped target rectangle independently of the active widget.
+    if (drag.empty() || !ImGui::IsMouseHoveringRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax())) return;
     LocalTransform candidate;
     std::string reason;
     const bool valid = scene.CanMove(drag, id, candidate, reason);
@@ -91,7 +94,7 @@ void HierarchyPanel::Row(const GameObject& node, int depth)
     const float width = (std::max)(16.f, ImGui::GetContentRegionAvail().x - h - 5);
     const auto pos = ImGui::GetCursorScreenPos();
     if (ImGui::Selectable("##label", node.id == selection, 0, {width, h})) selection = node.id;
-    if (!cancelled && ImGui::IsItemActive() && ImGui::IsMouseDragging(0)) drag = node.id;
+    if (!cancelled && ImGui::IsItemClicked()) pressed = node.id;
     const auto name = label(node);
     if (node.light)
     {
@@ -102,7 +105,7 @@ void HierarchyPanel::Row(const GameObject& node, int depth)
     draw->PushClipRect(pos, {pos.x+width, pos.y+h}, true);
     draw->AddText({pos.x+(node.light ? 22.f : 3.f), pos.y+5}, ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
     draw->PopClipRect();
-    if (ImGui::IsItemHovered() && drag.empty())
+    if (ImGui::IsItemHovered() && drag.empty() && !ImGui::IsMouseDown(0))
         ImGui::SetTooltip("%s  /  %s%s", name.c_str(), node.id.c_str(), inherited ? "\nHidden by an ancestor" : "");
     Target(node.id);
     if (inherited) ImGui::PopStyleVar();
@@ -136,6 +139,7 @@ void HierarchyPanel::Draw()
     const bool escape = key >= 0 && ImGui::IsKeyPressed(key, false);
     if (escape) CancelDrag();
     if (!ImGui::IsMouseDown(0)) cancelled = false;
+    if (!cancelled && !pressed.empty() && ImGui::IsMouseDragging(0)) drag = pressed;
     ImGui::TextColored(mint, "HIERARCHY");
     ImGui::SameLine();
     ImGui::TextDisabled("Live only  /  XML unchanged");
@@ -161,7 +165,7 @@ void HierarchyPanel::Draw()
     ImGui::EndChild();
     if (selected) details(*selected);
     else ImGui::TextDisabled("Select for transforms. Drag a name to move.");
-    if (!ImGui::IsMouseDown(0)) drag.clear();
+    if (!ImGui::IsMouseDown(0)) { drag.clear(); pressed.clear(); }
     else if (!drag.empty())
         ImGui::GetForegroundDrawList()->AddText({ImGui::GetIO().MousePos.x+14, ImGui::GetIO().MousePos.y+14},
             ImGui::GetColorU32(mint), drag.c_str());

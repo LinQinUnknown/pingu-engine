@@ -141,8 +141,11 @@ void RegressionAccess::hierarchyHud()
     panel.pending.reset();
     frame(145,161,false);
     frame(145,161,true);
+    CHECK(panel.pressed == "b");
     frame(145,188,true);
+    CHECK(panel.drag == "b");
     frame(145,188,false);
+    if (!panel.pending) throw std::runtime_error("Drop on sibling failed. " + panel.error);
     CHECK(panel.pending && panel.pending->id == "b" && panel.pending->parent == "c");
     panel.pending.reset();
     frame(145,161,false);

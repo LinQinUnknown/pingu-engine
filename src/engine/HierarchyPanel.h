@@ -15,7 +15,7 @@ private:
     friend struct RegressionAccess;
     const XmlParser& scene;
     size_t generation = 0;
-    std::string selection, drag, deleting;
+    std::string selection, pressed, drag, deleting;
     std::set<std::string> collapsed;
     bool cancelled = false;
     void Row(const GameObject& node, int depth);
