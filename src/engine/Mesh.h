@@ -27,8 +27,8 @@ class Mesh
         void CreateBuffers(std::vector<VertexStruct> vertices, std::vector<GLuint> indices);
         void CreateBuffers(std::vector<VertexStruct> vertices, std::vector<GLuint> indices, std::vector<TextureStruct> textures);
         void DeleteBuffers();
-        void CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType, GLint wrapType);
-        void CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType, glm::vec3 borderColor);
+        bool CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType, GLint wrapType);
+        bool CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType, glm::vec3 borderColor);
         void DeleteTextures();
         static glm::mat4 Transform(glm::vec3 position, glm::vec3 rotation, glm::vec3 scale);
         void Draw(GLuint shaderID);
@@ -56,8 +56,8 @@ class Mesh
         EBO ebo;
         Texture texture;
 
-        /* Variable that toggles when any of the CreateTexture overloads is called.
-           To work properly, you need to create a new Mesh or Model class for every new object, even if it is of the same type. */
+        bool UploadTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType,
+                            GLint wrapType, const float (*borderColor)[4]);
         bool hasTexture = false;
         GLenum textureDimension;
         GLuint firstTextureID;

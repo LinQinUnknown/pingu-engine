@@ -105,68 +105,43 @@ void Mesh::DeleteBuffers()
     ebo.Delete(); // Delete EBO
 }
 
-// Use this for objects with textures wrapped with anything except GL_CLAMP_TO_BORDER
-void Mesh::CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType, GLint wrapType)
+bool Mesh::CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType, GLint wrapType)
 {
-    hasTexture = true;
+    return UploadTextures(shaderID, firstTextureID, textureDimension, interpType, wrapType, nullptr);
+}
+
+bool Mesh::CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType, glm::vec3 borderColor)
+{
+    const float color[4] = {borderColor.r, borderColor.g, borderColor.b, 1.0f};
+    return UploadTextures(shaderID, firstTextureID, textureDimension, interpType, GL_CLAMP_TO_BORDER, &color);
+}
+
+bool Mesh::UploadTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType,
+                          GLint wrapType, const float (*borderColor)[4])
+{
+    hasTexture = false;
+    if (wrapType == GL_CLAMP_TO_BORDER && !borderColor) return false;
     this->textureDimension = textureDimension;
     this->firstTextureID = firstTextureID;
 
     GLuint diffuseNr = 1;
-    //GLuint specularNr = 1;
-    //GLuint normalNr = 1;
-    std::string number;
-
     for (GLuint i = 0; i < textures.size(); i++)
     {
-        // Create texture
-        texture.Create(textures[i].path.c_str(), i + firstTextureID, GL_TEXTURE0 + i); // Load proper image and create a texture for it
+        if (!texture.Create(textures[i].path.c_str(), i + firstTextureID, GL_TEXTURE0 + i))
+            return false;
 
-        if (textures[i].type == "texture_diffuse")
-            number = std::to_string(diffuseNr++); // Transfer unsigned int to string
-        //else if (textures[i].type == "texture_specular")
-        //    number = std::to_string(specularNr++); // Transfer unsigned int to string
-        //else if (textures[i].type == "texture_normal")
-        //    number = std::to_string(normalNr++); // transfer unsigned int to string
+        texture.Bind(textureDimension, i + firstTextureID);
+        const int status = borderColor ? texture.GenerateMipmap(interpType, *borderColor)
+                                       : texture.GenerateMipmap(interpType, wrapType);
+        texture.Unbind();
+        if (status != 0) return false;
 
-        Utils::Send1i_Uniform(shaderID, (textures[i].type + number).c_str(), i); // Send texture name to the shader
-        texture.Bind(textureDimension, i + firstTextureID); // Bind proper texture to the GPU
-
-        texture.GenerateMipmap(interpType, wrapType); // Generate mipmap
-        texture.Unbind(); // Unbind texture
+        std::string name = textures[i].type;
+        if (name == "texture_diffuse") name += std::to_string(diffuseNr++);
+        Utils::Send1i_Uniform(shaderID, name.c_str(), i);
     }
-}
-
-// Use this for objects with textures wrapped with GL_CLAMP_TO_BORDER
-void Mesh::CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType, glm::vec3 borderColor)
-{
-    hasTexture = true;
-    this->textureDimension = textureDimension;
-    this->firstTextureID = firstTextureID;
-
-    GLuint diffuseNr = 1; // Counter for diffuse texture number
-    //GLuint specularNr = 1; // Counter for specular texture number
-    //GLuint normalNr = 1; // Counter for normal texture number
-    std::string number; // String for the number of the used texture
-
-    for (GLuint i = 0; i < textures.size(); i++)
-    {
-        // Create texture
-        texture.Create(textures[i].path.c_str(), i + firstTextureID, GL_TEXTURE0 + i); // Load proper image and create a texture for it
-
-        if (textures[i].type == "texture_diffuse")
-            number = std::to_string(diffuseNr++); // Transfer unsigned int to string
-        //else if (textures[i].type == "texture_specular")
-        //    number = std::to_string(specularNr++); // Transfer unsigned int to string
-        //else if (textures[i].type == "texture_normal")
-        //    number = std::to_string(normalNr++); // transfer unsigned int to string
-
-        Utils::Send1i_Uniform(shaderID, (textures[i].type + number).c_str(), i); // Send texture name to the shader
-        texture.Bind(textureDimension, i + firstTextureID); // Bind proper texture to the GPU
-
-        texture.GenerateMipmap(interpType, &borderColor[0]); // Generate mipmap with specific border color
-        texture.Unbind(); // Unbind texture
-    }
+    hasTexture = !textures.empty();
+    return hasTexture;
 }
 
 void Mesh::DeleteTextures()
@@ -217,13 +192,13 @@ void Mesh::Draw(GLuint shaderID, const glm::mat4& model, glm::vec3 tint)
 
     // Draw mesh
     vao.Bind();
-    for (GLuint i = 0; i < textures.size(); i++)
+    for (GLuint i = 0; hasTexture && i < textures.size(); i++)
     {
         texture.Bind(textureDimension, i + firstTextureID); // Bind proper texture to the GPU
     }
     glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
     vao.Unbind();
-    for (GLuint i = 0; i < textures.size(); i++)
+    for (GLuint i = 0; hasTexture && i < textures.size(); i++)
     {
         texture.Unbind(); // Unbind texture
     }

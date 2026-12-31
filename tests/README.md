@@ -17,7 +17,7 @@ Each case runs in its own process. The read-only lua case runs from the packaged
 |---|---|---|
 | CPU | Collision direction, coincident centers, camera matrices, translated frustum, geometry indices, random bounds, particle wrapping and expiry | Interactive input (#36) |
 | Files and scripting | Binary reads and errors, XML load and reset, missing scene startup, Lua demo calls, PNG decoding | Full scene validation, atomic reload (#31) |
-| GL | Buffer lifetime, cull state, GLSL failure paths, Phong pixel samples, OBJ import, mipmap upload, particle reuse, ImGui frame | Texture ownership and materials, transparency, GPU leak checks (#28, #29, #32, #35, #37) |
+| GL | Buffer lifetime, cull state, GLSL failure paths, Phong pixel samples, OBJ import, texture readback and mipmaps, particle reuse, ImGui frame | Texture ownership and materials, transparency, GPU leak checks (#28, #32, #35, #37) |
 
 Linux CI uses software rendering. Windows CI runs CPU cases and separately checks DLL loading. The existing compatibility jobs still test packaged outputs. Interactive input, native GPU drivers, performance and leak detection need additional coverage. Related work in #12 and #18.
 
@@ -51,7 +51,8 @@ The runtime cases add the following checks.
 
 * CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.
 * GL checks context recreation, idle input, clock bookkeeping, recovery from missing and empty OBJ files, grayscale row orientation, light shader pixels and particle RGB and scale interpolation. Clock checks use GLFW time reads instead of sleep thresholds. Particle tests use sampled starting values.
-* These tests do not establish active mouse sensitivity, transparent blending, native-driver behavior, leak freedom or safe malformed texture handling. The grayscale fixture uses aligned rows and a caller-provided handle pending #28 and #29. Lua tests cover packaged startup, persistent and isolated states, diagnostics, callback failures, invalid camera writes and shutdown. lua_gameplay checks extensions, transforms, lighting and rollback. The demo checks the World bridge and shader uniforms before evaluating its known GL failure.
+* `texture_rows` checks missing and invalid files, a mesh reload after a successful upload, and pixel readback for 3×2 gray+alpha, RGB and RGBA images with both repeat and border wrapping. It also checks the border alpha, gray+alpha swizzle and unpack alignment. The test supplies the destination handle pending #28.
+* These tests do not establish active mouse sensitivity, transparent blending, native-driver behavior, leak freedom or support for every image format. Lua tests cover packaged startup, persistent and isolated states, diagnostics, callback failures, invalid camera writes and shutdown. lua_gameplay checks extensions, transforms, lighting and rollback. The demo checks the World bridge and shader uniforms before evaluating its known GL failure.
 
 ## Frustum culling
 

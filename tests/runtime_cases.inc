@@ -156,14 +156,88 @@ static void importRecovery()
     m.DeleteBuffers();
 }
 
+static void checkTextureRows(int channels, GLenum format, bool border)
+{
+    // Uncompressed 3x2 TGA with a bottom-left origin. TGA stores color pixels as BGR(A).
+    std::string image(18, '\0');
+    image[2] = channels == 2 ? 3 : 2;
+    image[12] = 3;
+    image[14] = 2;
+    image[16] = static_cast<char>(8 * channels);
+    image[17] = channels == 3 ? 0 : 8;
+    std::string expected;
+    for (int i = 0; i < 6; ++i)
+    {
+        auto pixel = std::string("RGBA", channels);
+        pixel[0] = static_cast<char>('a' + i);
+        expected += pixel;
+        if (channels >= 3) std::swap(pixel[0], pixel[2]);
+        image += pixel;
+    }
+    writeFile("rows.tga", image);
+
+    GLuint id;
+    glGenTextures(1, &id);
+    Texture texture;
+    CHECK(texture.Create("rows.tga", 0, GL_TEXTURE0));
+    texture.Bind(GL_TEXTURE_2D, id);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 8);
+    if (border)
+    {
+        float color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+        CHECK(texture.GenerateMipmap(GL_NEAREST, color) == 0);
+        float actual[4];
+        glGetTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, actual);
+        for (int i = 0; i < 4; ++i) CHECK(actual[i] == color[i]);
+    }
+    else CHECK(texture.GenerateMipmap(GL_NEAREST, GL_REPEAT) == 0);
+
+    GLint alignment, width, height;
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &alignment);
+    CHECK(alignment == 8);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height);
+    CHECK(width == 3 && height == 2);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    std::string pixels(expected.size(), '\0');
+    glGetTexImage(GL_TEXTURE_2D, 0, format, GL_UNSIGNED_BYTE, pixels.data());
+    CHECK(pixels == expected);
+    if (channels == 2)
+    {
+        GLint swizzle[4];
+        glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, swizzle);
+        CHECK(swizzle[0] == GL_RED && swizzle[1] == GL_RED && swizzle[2] == GL_RED && swizzle[3] == GL_GREEN);
+    }
+    texture.Unbind();
+    texture.Delete(id);
+}
+
 static void textureRows()
 {
+    GLint pack, unpack;
+    glGetIntegerv(GL_PACK_ALIGNMENT, &pack);
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &unpack);
+    for (bool border : {false, true})
+    {
+        checkTextureRows(2, GL_RG, border);
+        checkTextureRows(3, GL_RGB, border);
+        checkTextureRows(4, GL_RGBA, border);
+    }
+    glPixelStorei(GL_PACK_ALIGNMENT, pack);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, unpack);
+
     // Four bytes per row also work with the default GL pack/unpack alignment.
     writeFile("gray.pgm", "P5\n4 2\n255\nabcdefgh");
     GLuint id;
     glGenTextures(1, &id);
     Texture t;
-    t.Create("gray.pgm", 0, GL_TEXTURE1);
+    CHECK(t.Create("gray.pgm", 0, GL_TEXTURE1));
+    CHECK(!t.Create("missing-image.png", 0, GL_TEXTURE1));
+    CHECK(t.GenerateMipmap(GL_NEAREST, GL_REPEAT) == -1);
+    CHECK(!t.Create(nullptr, 0, GL_TEXTURE1));
+    writeFile("not-image.tga", "not an image");
+    CHECK(!t.Create("not-image.tga", 0, GL_TEXTURE1));
+    CHECK(t.Create("gray.pgm", 0, GL_TEXTURE1));
     t.Bind(GL_TEXTURE_2D, id);
     CHECK(t.GenerateMipmap(GL_NEAREST, GL_CLAMP_TO_BORDER) == -1);
     CHECK(t.GenerateMipmap(GL_NEAREST, GL_CLAMP_TO_EDGE) == 0);
@@ -176,6 +250,25 @@ static void textureRows()
     glGetTexImage(GL_TEXTURE_2D, 0, GL_RED, GL_UNSIGNED_BYTE, pixels);
     CHECK(std::string(reinterpret_cast<char*>(pixels), 8) == "efghabcd");
     t.Unbind();
+
+    Shader shader;
+    objectShader(shader);
+    shader.Use();
+    Mesh mesh;
+    mesh.textures = {{"texture_diffuse", "rows.tga"}};
+    const glm::vec3 border(0.25f, 0.5f, 0.75f);
+    CHECK(mesh.CreateTextures(shader.id, id, GL_TEXTURE_2D, GL_NEAREST, border));
+    CHECK(RegressionAccess::textured(mesh));
+    t.Bind(GL_TEXTURE_2D, id);
+    float actual[4];
+    glGetTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, actual);
+    CHECK(actual[0] == border.r && actual[1] == border.g && actual[2] == border.b && actual[3] == 1.0f);
+    t.Unbind();
+    mesh.textures[0].path = "missing-image.png";
+    CHECK(!mesh.CreateTextures(shader.id, id, GL_TEXTURE_2D, GL_NEAREST, GL_REPEAT));
+    CHECK(!RegressionAccess::textured(mesh));
+    CHECK(!mesh.CreateTextures(shader.id, id, GL_TEXTURE_2D, GL_NEAREST, border));
+    shader.Delete();
     t.Delete(id);
 }
 
