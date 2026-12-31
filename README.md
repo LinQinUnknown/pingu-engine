@@ -71,6 +71,8 @@ Drag an OBJ file from Project to one of three destinations.
 - **Hierarchy** creates a child at the selected parent's local origin when
   dropped on its name. Drop on Scene to create a root at the world origin.
   New instances are automatically selected and editable until restart.
+  Parent and descendant models do not push each other apart. Detaching a
+  branch restores ordinary collision separation between independent models.
 - **Inspector** replaces geometry on the current object.
 
 Select a mesh renderer in Hierarchy, then drag an **IMG** to **Diffuse** or an

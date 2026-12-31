@@ -231,6 +231,7 @@ bool XmlParser::Apply(const SceneEdit& edit, std::vector<Model>& lights, std::ve
     };
     for (auto root : roots) append(append, root, std::nullopt);
     nodes.swap(ordered);
+    IndexBranches(objects);
     Sync(lights, objects);
     return true;
 }
@@ -283,6 +284,7 @@ std::string XmlParser::Place(Placement& placement, const std::optional<std::stri
     }
     if (node.parent) nodes[*node.parent].children.push_back(insert);
     nodes.insert(nodes.begin() + insert, std::move(node));
+    IndexBranches(objects);
     Sync(lights, objects);
     return id;
 }

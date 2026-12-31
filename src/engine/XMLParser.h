@@ -80,5 +80,6 @@ public:
     std::vector<Model> groups;
     std::vector<ScriptingSystem::Attachment> attachments;
 private:
+    void IndexBranches(std::vector<Model>& objects);
     GLuint firstTextureID = 0;
 };

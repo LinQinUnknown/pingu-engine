@@ -21,11 +21,16 @@ class Model
 	friend struct RegressionAccess;
     friend class Culler;
     friend class Placement;
+    friend class XmlParser;
 	public:
 		void Import(Model& parent, std::string modelPath, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);
 		void Import(Model& parent, std::string modelPath, std::string texturesDirPath, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);
 		void DeleteBuffers();
         void Retire();
+        bool ContainsDescendant(const Model& other) const
+        {
+            return preorder < other.preorder && other.preorder < branchEnd;
+        }
         bool SetAsset(AssetKind kind, const ProjectFiles::Path& path, std::string& error);
 		void CreateTextures(GLuint firstTextureID, GLuint program = 0);
 		void DeleteTextures();
@@ -53,6 +58,7 @@ class Model
 		std::vector<TextureStruct> textures;
         std::vector<Mesh> meshes, originalMeshes;
         GLuint diffuseOverride = 0;
+        size_t preorder = 0, branchEnd = 0;
         void RestoreGeometry();
 		std::string texturesDirPath;
 

@@ -126,6 +126,17 @@ void RegressionAccess::placement()
     CHECK(preview.Begin(w.project.files,"shape.obj",w.parser.generation-1,error));
     CHECK(w.parser.Place(preview, std::nullopt, w.modelLights, w.modelObjects, error).empty());
     preview.Cancel();
+    // A child at local zero must not continuously push its own parent away.
+    CHECK(preview.Begin(w.project.files,"shape.obj",w.parser.generation,error));
+    const auto child = w.parser.Place(preview, "placed-3", w.modelLights, w.modelObjects, error);
+    CHECK(!child.empty());
+    const auto before = w.modelObjects[1].position;
+    for (int i = 0; i < 3; ++i) w.ResolveCollisions();
+    CHECK(w.modelObjects[1].position == before && w.modelObjects[2].position == before);
+    CHECK(w.parser.Apply({SceneEdit::Kind::Move,w.parser.generation,child,{}},
+                         w.modelLights,w.modelObjects,w.scripts,w.frame,error));
+    w.ResolveCollisions();
+    CHECK(w.modelObjects[1].position != w.modelObjects[2].position);
     for (auto& m : w.modelObjects) m.DeleteBuffers();
     w.lightShader.Delete();
     GuiDrawer::End();
