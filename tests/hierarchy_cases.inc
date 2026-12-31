@@ -117,9 +117,10 @@ void RegressionAccess::hierarchyHud()
     XmlParser scene;
     CHECK(scene.Init("tree.xml", 0));
     HierarchyPanel panel(scene);
+    float displayWidth = 800;
     auto frame = [&](float x, float y, bool down, const InputSnapshot& input = InputSnapshot{}) {
         auto& io = ImGui::GetIO();
-        io.DisplaySize = {800,600};
+        io.DisplaySize = {displayWidth,600};
         io.MousePos = {x,y};
         io.MouseDown[0] = down;
         io.DeltaTime = 1.f / 60;
@@ -151,6 +152,16 @@ void RegressionAccess::hierarchyHud()
     CHECK(panel.pending && panel.pending->changes.name && panel.pending->changes.name->find("Light") != std::string::npos);
     panel.pending.reset();
     click(442,300);
+    displayWidth = 600;
+    frame(0,0,false);
+    CHECK(!inspector->Active && window->DC.ChildWindows.Size == 2);
+    const auto* top = window->DC.ChildWindows[0];
+    const auto* bottom = window->DC.ChildWindows[1];
+    CHECK(bottom->Active && top->Pos.y + top->Size.y <= bottom->Pos.y);
+    CHECK(bottom->Pos.y + bottom->Size.y <= window->Pos.y + window->Size.y);
+    displayWidth = 800;
+    frame(0,0,false);
+    CHECK(inspector->Active && panel.selection == "b");
     click(75,134);
     CHECK(panel.pending && panel.pending->id == "a" && !panel.pending->visible);
     panel.pending.reset();
