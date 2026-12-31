@@ -30,6 +30,7 @@ class Model
 		glm::vec3 rotation;
 		glm::vec3 scale;
 		glm::vec3 color;
+        bool visible = true;
 
 		GLuint nextTextureID;
 	private:

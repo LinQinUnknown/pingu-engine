@@ -20,7 +20,7 @@ function(regression name label)
 endfunction()
 
 foreach(test IN ITEMS collisions camera geometry particles files xml lua image world scene_assets
-                      frustum_planes camera_turn unequal_radii particle_motion lua_recovery lua_bindings lua_validation bounds_planes bounds_camera)
+                      frustum_planes camera_turn unequal_radii particle_motion lua_recovery lua_bindings lua_validation lua_gameplay bounds_planes bounds_camera)
     regression(${test} cpu)
 endforeach()
 # Exercise the staged script using the same relative path as World.

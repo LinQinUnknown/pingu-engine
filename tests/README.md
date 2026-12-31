@@ -46,12 +46,12 @@ PINGU_STRICT=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -L gl 
 
 ## Runtime regressions
 
-19 CPU and 24 GL cases in total. The four known failures above remain isolated.
+20 CPU and 24 GL cases in total. The four known failures above remain isolated.
 The runtime cases add the following checks.
 
 * CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.
 * GL checks context recreation, idle input, clock bookkeeping, recovery from missing and empty OBJ files, grayscale row orientation, light shader pixels and particle RGB and scale interpolation. Clock checks use GLFW time reads instead of sleep thresholds. Particle tests use sampled starting values.
-* These tests do not establish active mouse sensitivity, transparent blending, native-driver behavior, leak freedom or safe malformed texture handling. The grayscale fixture uses aligned rows and a caller-provided handle pending #28 and #29. Lua tests cover packaged startup, persistent and isolated states, diagnostics, callback failures, invalid camera writes and shutdown. The demo checks the World bridge before evaluating its known GL failure.
+* These tests do not establish active mouse sensitivity, transparent blending, native-driver behavior, leak freedom or safe malformed texture handling. The grayscale fixture uses aligned rows and a caller-provided handle pending #28 and #29. Lua tests cover packaged startup, persistent and isolated states, diagnostics, callback failures, invalid camera writes and shutdown. lua_gameplay checks extensions, transforms, lighting and rollback. The demo checks the World bridge and shader uniforms before evaluating its known GL failure.
 
 ## Frustum culling
 

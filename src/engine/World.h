@@ -34,7 +34,9 @@ class World
 
 		// INSTANCES
 		ScriptingSystem scripts;
-		ScriptingSystem::Frame ScriptFrame() const;
+		ScriptingSystem::Frame frame;
+		void CaptureFrame();
+		void ApplyFrame();
 		XmlParser parser;
 		ParticleSystem particleSystem;
 		Shader objectShader, lightShader;

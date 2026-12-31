@@ -108,7 +108,7 @@ void Model::Draw(GLuint shaderID, const Culler* frustum)
     const auto transform = Mesh::Transform(position, rotation, scale);
     for (auto& mesh : meshes)
         if (!frustum || frustum->Visible(mesh, transform))
-            mesh.Draw(shaderID, transform, mesh.color);
+            mesh.Draw(shaderID, transform, color);
 }
 
 int Model::CheckErrors(const aiScene* scene, Assimp::Importer& importer)

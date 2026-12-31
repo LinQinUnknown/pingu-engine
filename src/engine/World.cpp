@@ -1,8 +1,56 @@
 #include "World.h"
 
-ScriptingSystem::Frame World::ScriptFrame() const
+#include "LuaApi.h"
+
+namespace
 {
-	return {camera.position, Engine::deltaTime, Engine::elapsedTime, Engine::resX, Engine::resY};
+    // Example extension registered by the game, outside the script manager.
+    int keyDown(lua_State* L)
+    {
+        const auto key = luaL_checkinteger(L, 1);
+        if (key < GLFW_KEY_SPACE || key > GLFW_KEY_LAST)
+            return luaL_error(L, "expected a GLFW key code");
+        auto* window = glfwGetCurrentContext();
+        lua_pushboolean(L, window && glfwGetKey(window, static_cast<int>(key)) == GLFW_PRESS);
+        return 1;
+    }
+}
+
+void World::CaptureFrame()
+{
+    frame.camera = camera.position;
+    frame.delta = Engine::deltaTime;
+    frame.elapsed = Engine::elapsedTime;
+    frame.width = Engine::resX;
+    frame.height = Engine::resY;
+    auto capture = [](const auto& source, auto& target) {
+        target.clear();
+        target.reserve(source.size());
+        for (const auto& item : source)
+            target.push_back({item.position, item.rotation, item.scale, item.color, item.visible});
+    };
+    capture(meshObjects, frame.meshes);
+    capture(modelObjects, frame.models);
+    capture(modelLights, frame.lights);
+}
+
+void World::ApplyFrame()
+{
+    camera.position = frame.camera;
+    auto apply = [](const auto& source, auto& target) {
+        if (source.size() != target.size()) return;
+        for (size_t i = 0; i < source.size(); ++i)
+        {
+            target[i].position = source[i].position;
+            target[i].rotation = source[i].rotation;
+            target[i].scale = source[i].scale;
+            target[i].color = source[i].color;
+            target[i].visible = source[i].visible;
+        }
+    };
+    apply(frame.meshes, meshObjects);
+    apply(frame.models, modelObjects);
+    apply(frame.lights, modelLights);
 }
 
 bool World::Init(GLFWwindow* window)
@@ -66,17 +114,18 @@ bool World::Init(GLFWwindow* window)
 	GuiDrawer::Init(window);
 
 	// Scripts are optional. A broken script should not stop the renderer.
-	auto frame = ScriptFrame();
+	scripts.Register("keyDown", keyDown);
+	CaptureFrame();
 	if (!scripts.Load("src/scripts/hello.lua", frame))
 		std::cerr << scripts.Error() << '\n';
-	camera.position = frame.camera;
+	ApplyFrame();
 
 	return true;
 }
 
 void World::End()
 {
-	auto frame = ScriptFrame();
+	CaptureFrame();
 	if (!scripts.End(frame))
 		std::cerr << scripts.Error() << '\n';
 	GuiDrawer::End();
@@ -115,10 +164,10 @@ void World::BeforeUpdate(GLFWwindow* window)
 
 void World::Update(GLFWwindow* window)
 {
-	auto frame = ScriptFrame();
+	CaptureFrame();
 	if (!scripts.Update(frame))
 		std::cerr << scripts.Error() << '\n';
-	camera.position = frame.camera;
+	ApplyFrame();
 
 	/* DEMO COLLISIONS:
 	*  Code block to be removed from the framework after demo.
@@ -154,15 +203,12 @@ void World::Update(GLFWwindow* window)
 	//	ReloadModels(); // LAGGY AF
 	//}
 
-	// Create particles when pressing P
-	if (glfwGetKey(window, GLFW_KEY_P) == GLFW_PRESS)
-	{
-		for (int i = 0; i < 5; i++)
-		{
-			particleSystem.CreateParticle(GuiDrawer::particlePosition, GuiDrawer::particleColorBirth, GuiDrawer::particleColorDeath,
-				GuiDrawer::particleSpeed, GuiDrawer::particleScaleBirth, GuiDrawer::particleScaleDeath, GuiDrawer::particleLifeTime);
-		}
-	}
+	// Scripts use the same emitter as the P shortcut.
+	const int count = frame.emit + (glfwGetKey(window, GLFW_KEY_P) == GLFW_PRESS ? 5 : 0);
+	frame.emit = 0;
+	for (int i = 0; i < count; ++i)
+		particleSystem.CreateParticle(GuiDrawer::particlePosition, GuiDrawer::particleColorBirth, GuiDrawer::particleColorDeath,
+			GuiDrawer::particleSpeed, GuiDrawer::particleScaleBirth, GuiDrawer::particleScaleDeath, GuiDrawer::particleLifeTime);
 	particleSystem.UpdateParticleData(Engine::deltaTime); // Update particle data
 
 	camera.UpdateMatrices(view, projection); // Compute view and projection matrices
@@ -176,28 +222,28 @@ void World::Update(GLFWwindow* window)
 	// Draw all lights of type MODEL from the XML
 	for (Model& modelLight : modelLights)
 	{
-		modelLight.Draw(lightShader.id, &frustum);
+		if (modelLight.visible) modelLight.Draw(lightShader.id, &frustum);
 	}
 
 	// RENDER NORMAL OBJECTS SECTION
 	objectShader.Use(); // Use object's shader
 	// Send material data to object's shaders
 	objectShader.InitMaterial(modelLights[0].position, modelLights[0].color, camera.position,
-		glm::vec3(0.2f, 0.2f, 0.2f), glm::vec3(1.0f, 0.5f, 0.31f), glm::vec3(0.5f, 0.5f, 0.5f), 32.0f);
+		frame.ambient, frame.diffuse, frame.specular, frame.shininess);
 	objectShader.InitMatrices(view, projection); // Send view and projection matrix to object's shaders
 
 	// Draw all objects of type MESH from the local buffers
 	for (Mesh& meshObject : meshObjects)
 	{
 		const auto transform = Mesh::Transform(meshObject.position, meshObject.rotation, meshObject.scale);
-		if (frustum.Visible(meshObject, transform))
+		if (meshObject.visible && frustum.Visible(meshObject, transform))
 			meshObject.Draw(objectShader.id, transform, meshObject.color);
 	}
 
 	// Draw all objects of type MODEL from the XML
 	for (Model& modelObject : modelObjects)
 	{
-		modelObject.Draw(objectShader.id, &frustum);
+		if (modelObject.visible) modelObject.Draw(objectShader.id, &frustum);
 	}
 
 	// Draw all objects of type MESH from the local buffers created in the particle system

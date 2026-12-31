@@ -52,8 +52,37 @@ end
 
 - `engine.camera()` reads world coordinates. `engine.setCamera(x, y, z)` accepts finite float-range numbers.
 - `engine.resolution()` returns framebuffer width and height. `engine.time()` returns elapsed engine seconds.
-- Scripts run in registration order. A successful callback commits camera changes for subsequent scripts.
-  A failed load or update reports the file and phase, discards pending camera changes and drops only that script.
+- Scripts run in registration order. A successful callback commits frame changes for subsequent scripts.
+  A failed load or update reports the file and phase, discards pending frame changes and drops only that script.
+### Gameplay bindings
+
+Scene indices start at 1 in the current group order. Use `engine.count(kind)` for
+`"mesh"`, `"model"` or `"light"`. Read and write `position`, `rotation` (degrees),
+`scale` and `color` (RGB) as triples, and `visible` as a boolean. Visibility only
+controls drawing. The current Phong shader uses light 1 even when its geometry is hidden.
+Material settings are shared. Geometry bindings transform existing instances, not vertex buffers.
+
+```lua
+function Update(dt)
+    local x,y,z = engine.get("mesh", 1, "rotation")
+    engine.set("mesh", 1, "rotation", x, (y + 60 * dt) % 360, z)
+    engine.set("light", 1, "color", 1, 0.7, 0.4)
+    engine.material("ambient", 0.2, 0.15, 0.1)
+    if engine.keyDown(70) then engine.emit(3) end -- F
+end
+```
+
+`engine.material(field)` reads ambient, diffuse, specular or shininess. Supply RGB
+or a positive shininess value to write. Emission uses the HUD emitter and is capped
+at 1000 scripted particles per frame. Key codes are GLFW integers.
+
+For a fork, register C functions before loading scripts with `scripts.Register("jump", jump)`.
+See keyDown in World.cpp and include LuaApi.h for the platform Lua headers.
+Use `ScriptingSystem::Context(L)` only during the callback. Do not retain references,
+throw C++ exceptions through Lua, or hold RAII objects across Lua errors. Only edits
+to the staged frame roll back on failure. Native external side effects do not.
+Frame staging copies instance properties per script, never meshes or GPU resources.
+
 - Base functions (except load, loadfile and dofile), math, string and table are available. Run trusted code only.
   Calls are synchronous and have no CPU or memory quota.
 

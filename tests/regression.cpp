@@ -31,6 +31,8 @@ struct RegressionAccess
     static GLuint quad(const ParticleSystem& p) { return p.particleMesh.vao.id; }
     static void setProgram(Model& model, GLuint id) { model.shaderID = id; }
     static void hud() { GuiDrawer::BuildHud(); }
+    static GLuint program(const World& world) { return world.objectShader.id; }
+    static const Mesh& cube(const World& world) { return world.meshObjects.front(); }
     static glm::vec3 eye(const World& world) { return world.camera.position; }
     static void frame(World& w, GLFWwindow* win)
     {
@@ -460,6 +462,7 @@ int main(int argc, char** argv)
         {"unequal_radii", unequalRadii, false},
         {"particle_motion", particleMotion, false},
         {"lua_recovery", luaRecovery, false}, {"lua_bindings", luaBindings, false},
+        {"lua_gameplay", luaGameplay, false},
         {"lua_validation", luaValidation, false},
         {"context_restart", contextRestart, true},
         {"idle_input", idleInput, true},

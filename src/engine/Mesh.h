@@ -43,7 +43,8 @@ class Mesh
         glm::vec3 position;
         glm::vec3 rotation;
         glm::vec3 scale;
-        glm::vec3 color;        
+        glm::vec3 color;
+        bool visible = true;        
     private:
         void UpdateBounds();
         glm::vec3 boundsMin{0.0f}, boundsMax{0.0f};

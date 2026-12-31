@@ -99,3 +99,51 @@ static void luaValidation()
     CHECK(s.Error().find("stop failed") != std::string::npos);
     CHECK(s.End(f));
 }
+
+static void luaGameplay()
+{
+    ScriptingSystem s;
+    ScriptingSystem::Frame f;
+    f.meshes.resize(2);
+    f.models.resize(1);
+    f.lights.resize(1);
+    auto jump = +[](lua_State* L) {
+        ScriptingSystem::Context(L).models.at(0).position.y += 3;
+        return 0;
+    };
+    CHECK(s.Register("jump", jump));
+    CHECK(!s.Register("jump", jump) && !s.Register("get", jump));
+    writeFile("game.lua", R"(
+        function Update(dt)
+            assert(engine.count("mesh") == 2)
+            engine.jump()
+            local x,y,z = engine.get("model",1,"position")
+            assert(y == 3)
+            engine.set("mesh",2,"rotation",0,90,0)
+            engine.set("mesh",1,"visible",false)
+            engine.set("model",1,"scale",2,3,4)
+            engine.set("light",1,"color",1,0.5,0)
+            engine.material("ambient",0.5,0.25,1)
+            engine.material("shininess",64)
+            assert(engine.material("shininess") == 64)
+            engine.emit(8)
+        end
+    )");
+    CHECK(s.Load("game.lua", f));
+    CHECK(!s.Register("late", jump));
+    CHECK(s.Update(f));
+    CHECK(f.models.front().position.y == 3 && f.models.front().scale == glm::vec3(2,3,4));
+    CHECK(!f.meshes[0].visible && f.meshes[1].rotation.y == 90);
+    CHECK(f.lights[0].color == glm::vec3(1,0.5f,0));
+    CHECK(f.ambient == glm::vec3(0.5f,0.25f,1) && f.shininess == 64 && f.emit == 8);
+    CHECK(s.End(f));
+    for (const char* bad : {"engine.get('light',0,'color')", "engine.get('model',2,'position')",
+                            "engine.emit(1001)", "engine.set('mesh',1,'visible',1)",
+                            "engine.material('shininess',0)", "engine.get('mesh',1,'bad')"})
+    {
+        writeFile("rollback.lua", std::string("function Update() engine.set('light',1,'color',0,0,0) ") + bad + " end");
+        CHECK(s.Load("rollback.lua", f));
+        CHECK(!s.Update(f));
+        CHECK(f.lights[0].color == glm::vec3(1,0.5f,0));
+    }
+}
