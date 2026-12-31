@@ -48,6 +48,26 @@ system are outside the XML tree.
   before reading or writing an object. Accessing a deleted target raises an error.
   F5 skips manifest entries for deleted targets until the scene restarts.
 
+### Project
+
+Toggle **Project** in the toolbar independently of Hierarchy. Use **New folder**,
+the folder list, **Up** and **Assets** to navigate. Drop files from the desktop
+onto the bottom panel or choose **+ Import** to browse the filesystem. Type a
+directory (including a Windows drive) and press Enter to jump there.
+
+Imports copy regular files into the current folder without overwriting existing
+files. The temporary root is `PinguProjects/Default/Assets` under the user's home
+directory. Hover **Assets** for its full path. Copies survive restarts. Refresh
+after changing files outside the editor. Project selection is tracked in #55.
+
+Select a mesh renderer in Hierarchy, then drag an **IMG** to **Diffuse** or an
+**OBJ** to **Geometry** in the Inspector. Reset each slot independently. Overrides
+only affect this live instance. OBJ imports use triangle geometry and UVs.
+Assign an image separately for the entire model. Supported images include PNG,
+JPEG, BMP, TGA, PPM and PGM. Assignments are limited to 64 MiB per file and
+32 megapixels or the GPU texture limit. Other files are stored without execution
+or automatic component creation. Particle asset import is not available yet.
+
 ### Inspector
 
 Select an XML object in **Hierarchy** to open its fixed Inspector on the right.
@@ -60,7 +80,7 @@ selection. Photo Mode hides both panels and restores the selection on exit.
   Negative scale is supported. Use visibility to hide an object instead of zero scale.
 - Expand **World transform** to read the derived position and basis vectors.
 - Edit renderer tint or light color. A marker can follow the light or use its
-  own tint. Asset paths and attached Lua filenames are read-only.
+  own tint. Original asset paths and attached Lua filenames are read-only.
 - Edits apply to the live scene after the UI frame. Gameplay scripts and
   collisions can change values again. Restarting restores the source XML.
 

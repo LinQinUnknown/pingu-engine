@@ -104,6 +104,11 @@ void InputManager::Scroll(double x, double y)
     pending.scrollY += y;
 }
 
+void InputManager::Drop(double x, double y, int count, const char** paths)
+{
+    if (count > 0) pending.drops.push_back({x, y, {paths, paths + count}});
+}
+
 void InputManager::Character(char32_t c)
 {
     if (pending.focused && !captureKeys) pending.text += c;
@@ -119,6 +124,7 @@ InputSnapshot InputManager::Consume()
     InputSnapshot result = pending;
     pending.edges.clear();
     pending.connections.clear();
+    pending.drops.clear();
     pending.text.clear();
     pending.dx = pending.dy = pending.scrollX = pending.scrollY = 0;
     return result;

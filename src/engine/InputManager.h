@@ -13,6 +13,8 @@ struct InputSnapshot
     std::set<std::string> held;
     std::vector<Edge> edges;
     std::vector<Connection> connections;
+    struct Drop { double x, y; std::vector<std::string> paths; };
+    std::vector<Drop> drops;
     std::u32string text;
     double x = 0, y = 0, dx = 0, dy = 0, scrollX = 0, scrollY = 0;
     bool focused = true;
@@ -39,6 +41,7 @@ public:
     void Cursor(double x, double y);
     void ResetMotion();
     void Scroll(double x, double y);
+    void Drop(double x, double y, int count, const char** paths);
     void Character(char32_t c);
     void Connection(int device, bool connected);
     void ResetContext();

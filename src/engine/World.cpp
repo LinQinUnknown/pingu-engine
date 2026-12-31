@@ -276,11 +276,11 @@ void World::Update()
 	particleSystem.DrawParticle(objectShader.id, origin);
 
 	// Draw GUI
-	command = GuiDrawer::Draw(&scripts, *input, &hierarchy);
+	command = GuiDrawer::Draw(&scripts, *input, &hierarchy, &project);
     if (hierarchy.pending)
     {
         CaptureFrame();
-        parser.Apply(*hierarchy.pending, modelLights, modelObjects, scripts, frame, hierarchy.error);
+        parser.Apply(*hierarchy.pending, modelLights, modelObjects, scripts, frame, hierarchy.error, &project.files);
         hierarchy.pending.reset();
     }
 }

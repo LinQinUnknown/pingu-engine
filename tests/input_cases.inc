@@ -90,6 +90,14 @@ static void inputCallbacks()
 {
     auto& in = WindowSystem::Input();
     in.Focus(true); // Hidden CI windows have no OS keyboard focus.
+    const auto drop = glfwSetDropCallback(window, nullptr);
+    CHECK(drop);
+    glfwSetDropCallback(window, drop);
+    const char* files[] = {"first.png", "next.obj"};
+    drop(window, 2, files);
+    auto dropped = in.Consume();
+    CHECK(dropped.drops.size() == 1 && dropped.drops.front().paths.size() == 2);
+    CHECK(dropped.drops.front().paths.back() == "next.obj" && in.Consume().drops.empty());
     const auto key = glfwSetKeyCallback(window, nullptr);
     CHECK(key);
     glfwSetKeyCallback(window, key);

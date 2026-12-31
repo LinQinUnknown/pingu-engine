@@ -59,6 +59,11 @@ namespace
             input.Scroll(x, y);
             if (ui.scroll) ui.scroll(w, x, y);
         });
+        glfwSetDropCallback(handle, [](GLFWwindow* window, int count, const char** paths) {
+            double x, y;
+            glfwGetCursorPos(window, &x, &y);
+            input.Drop(x, y, count, paths);
+        });
         glfwSetCharCallback(handle, [](GLFWwindow* w, unsigned int c) {
             input.Character(c);
             if (ui.character) ui.character(w, c);

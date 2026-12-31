@@ -9,13 +9,14 @@
 #include "imgui/imgui_impl_opengl3.h"
 
 class HierarchyPanel;
+class ProjectPanel;
 
 class GuiDrawer
 {
 	public:
 		static void Init();
 		static void End();
-		static ScriptingSystem::Command Draw(const ScriptingSystem* scripts = nullptr, const InputSnapshot& input = {}, HierarchyPanel* hierarchy = nullptr);
+		static ScriptingSystem::Command Draw(const ScriptingSystem* scripts = nullptr, const InputSnapshot& input = {}, HierarchyPanel* hierarchy = nullptr, ProjectPanel* project = nullptr);
 		static void ClearScene();
 		static bool PhotoMode();
 
@@ -26,6 +27,6 @@ class GuiDrawer
 		static float particleLifeTime;
 	private:
 		friend struct RegressionAccess;
-		static ScriptingSystem::Command BuildHud(const ScriptingSystem* scripts, const InputSnapshot& input, HierarchyPanel* hierarchy = nullptr);
+		static ScriptingSystem::Command BuildHud(const ScriptingSystem* scripts, const InputSnapshot& input, HierarchyPanel* hierarchy = nullptr, ProjectPanel* project = nullptr);
 		static void ParticlePanel();
 };

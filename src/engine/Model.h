@@ -9,6 +9,7 @@
 #include <optional>
 #include <iostream>
 
+#include "ProjectFiles.h"
 #include "Utils.h"
 #include "Mesh.h"
 #include "Texture.h"
@@ -24,6 +25,7 @@ class Model
 		void Import(Model& parent, std::string modelPath, std::string texturesDirPath, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);
 		void DeleteBuffers();
         void Retire();
+        bool SetAsset(AssetKind kind, const ProjectFiles::Path& path, std::string& error);
 		void CreateTextures(GLuint firstTextureID, GLuint program = 0);
 		void DeleteTextures();
 		void Draw(GLuint shaderID, const Culler* frustum = nullptr);
@@ -48,7 +50,9 @@ class Model
 
 		// Variables for Model class
 		std::vector<TextureStruct> textures;
-		std::vector<Mesh> meshes;
+        std::vector<Mesh> meshes, originalMeshes;
+        GLuint diffuseOverride = 0;
+        void RestoreGeometry();
 		std::string texturesDirPath;
 
 		Mesh origin;

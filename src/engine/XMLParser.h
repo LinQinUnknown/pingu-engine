@@ -13,6 +13,7 @@ struct LocalTransform
 struct MeshRenderer
 {
     std::string model, texturePath;
+    std::string geometryAsset, diffuseAsset;
     std::optional<glm::vec3> tint;
 };
 
@@ -44,6 +45,8 @@ struct InspectorChanges
     std::optional<LocalTransform> transform;
     std::optional<glm::vec3> lightColor, tint;
     bool followLight = false;
+    AssetKind assetKind = AssetKind::Other;
+    std::string assetPath; // Empty restores the scene default for this slot.
 };
 
 struct SceneEdit
@@ -67,7 +70,8 @@ public:
     size_t BranchSize(const GameObject& node) const;
     bool CanMove(const std::string& id, const std::string& parent, LocalTransform& result, std::string& error) const;
     bool Apply(const SceneEdit& edit, std::vector<Model>& lights, std::vector<Model>& objects,
-               ScriptingSystem& scripts, ScriptingSystem::Frame& frame, std::string& error);
+               ScriptingSystem& scripts, ScriptingSystem::Frame& frame, std::string& error,
+               const ProjectFiles* project = nullptr);
     std::vector<GameObject> nodes;
     std::vector<Model> groups;
     std::vector<ScriptingSystem::Attachment> attachments;
