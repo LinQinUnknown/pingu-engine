@@ -62,8 +62,6 @@ bool World::Init(GLFWwindow* window)
 	// Initialize GUI
 	GuiDrawer::Init(window);
 
-	// Enable backface culling
-	Culler::BackFaceCulling();
 	return true;
 }
 
@@ -97,8 +95,7 @@ void World::End()
 void World::BeforeUpdate(GLFWwindow* window)
 {
 	glfwPollEvents(); // Take care of GLFW events
-	glClearColor(0.05f, 0.1f, 0.2f, 1.0f); // Wipe drawing from previous frame with a black color
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); // Clear color buffer and depth buffer
+	GuiDrawer::ClearScene();
 
 	// Treat camera inputs (WASD - move on X/Z axis, LEFT CTRL/SPACE - move on Y axis, SHIFT - speed modifier)
 	camera.TreatInputs(window, Engine::deltaTime);
@@ -209,8 +206,6 @@ void World::AfterUpdate(GLFWwindow* window)
 
 void World::Run(GLFWwindow* window)
 {
-	glEnable(GL_DEPTH_TEST); // Enable depth
-
 	Engine::previousTime = glfwGetTime();
 	// Loop until window is closed
 	while (!glfwWindowShouldClose(window))

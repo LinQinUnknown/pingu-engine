@@ -1,8 +1,107 @@
 #include "GuiDrawer.h"
+#include "Engine.h"
+#include <algorithm>
 
-//bool GuiDrawer::show_demo_window = true;
-//bool GuiDrawer::show_another_window = false;
-//ImVec4 GuiDrawer::clear_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
+namespace
+{
+    enum class Panel { None, Particles, Settings };
+    Panel active = Panel::Particles;
+    struct Settings
+    {
+        bool vsync = true;
+        bool wireframe = false;
+        bool depth = true;
+        bool cull = true;
+        ImVec4 background{0.05f, 0.1f, 0.2f, 1.0f};
+    };
+    Settings settings;
+    struct WindowPlacement
+    {
+        int x = 64, y = 64, width = 800, height = 600;
+    };
+    WindowPlacement windowed;
+
+    void setFullscreen(GLFWwindow* window, bool enabled)
+    {
+        if (enabled == (glfwGetWindowMonitor(window) != nullptr)) return;
+        if (enabled)
+        {
+            auto* monitor = glfwGetPrimaryMonitor();
+            const auto* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+            if (!mode) return;
+            glfwGetWindowPos(window, &windowed.x, &windowed.y);
+            glfwGetWindowSize(window, &windowed.width, &windowed.height);
+            glfwSetWindowMonitor(window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+        }
+        else
+        {
+            glfwSetWindowMonitor(window, nullptr, windowed.x, windowed.y,
+                                 windowed.width, windowed.height, GLFW_DONT_CARE);
+        }
+        Engine::EnableVsync(settings.vsync);
+    }
+
+    const ImVec4 accent(0.32f, 0.88f, 0.78f, 1);
+    const ImVec4 selected(0.06f, 0.36f, 0.34f, 1);
+    constexpr ImGuiWindowFlags fixed = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+        ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus;
+
+    void applySettings()
+    {
+        glPolygonMode(GL_FRONT_AND_BACK, settings.wireframe ? GL_LINE : GL_FILL);
+        if (settings.depth) glEnable(GL_DEPTH_TEST);
+        else glDisable(GL_DEPTH_TEST);
+        if (settings.cull)
+        {
+            glEnable(GL_CULL_FACE);
+            glCullFace(GL_BACK);
+        }
+        else glDisable(GL_CULL_FACE);
+    }
+
+    void section(const char* label)
+    {
+        ImGui::Spacing();
+        ImGui::TextColored(accent, "%s", label);
+        ImGui::Separator();
+    }
+
+    void tab(const char* label, Panel panel, float width)
+    {
+        const bool current = active == panel;
+        if (current) ImGui::PushStyleColor(ImGuiCol_Button, selected);
+        if (ImGui::Button(label, ImVec2(width, 26)))
+            active = current ? Panel::None : panel;
+        if (current) ImGui::PopStyleColor();
+    }
+
+    void settingsPanel()
+    {
+        section("DISPLAY");
+        if (ImGui::Checkbox("VSync", &settings.vsync)) Engine::EnableVsync(settings.vsync);
+        auto* window = glfwGetCurrentContext();
+        bool fullscreen = glfwGetWindowMonitor(window) != nullptr;
+        if (ImGui::GetContentRegionAvail().x >= 210) ImGui::SameLine(120);
+        if (ImGui::Checkbox("Fullscreen", &fullscreen)) setFullscreen(window, fullscreen);
+        section("RENDERING");
+        bool changed = ImGui::Checkbox("Wireframe", &settings.wireframe);
+        changed |= ImGui::Checkbox("Depth test", &settings.depth);
+        changed |= ImGui::Checkbox("Back-face culling", &settings.cull);
+        ImGui::TextUnformatted("Background");
+        ImGui::SetNextItemWidth(-1);
+        ImGui::ColorEdit3("##background", &settings.background.x);
+        ImGui::Spacing();
+        if (ImGui::Button("Restore defaults", ImVec2(-1, 0)))
+        {
+            settings = Settings{};
+            setFullscreen(window, false);
+            Engine::EnableVsync(settings.vsync);
+            changed = true;
+        }
+        if (changed) applySettings();
+    }
+}
 
 ImVec4 GuiDrawer::particlePosition = ImVec4(0.0f, 0.0f, -1.0f, 0.0f);
 ImVec4 GuiDrawer::particleColorBirth = ImVec4(1.0f, 1.0f, 0.0f, 1.0f);
@@ -14,36 +113,36 @@ float GuiDrawer::particleLifeTime = 1.0f;
 
 void GuiDrawer::Init(GLFWwindow* window)
 {
-    // Setup Dear ImGui context
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
-    //ImGuiIO& io = ImGui::GetIO();
-    //(void)io;
-    //io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;     // Enable Keyboard Controls
-    //io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;      // Enable Gamepad Controls
-
-    // Setup Dear ImGui style
     ImGui::StyleColorsDark();
-    //ImGui::StyleColorsClassic();
-
-    // Setup Platform/Renderer backends
+    auto& style = ImGui::GetStyle();
+    style.WindowPadding = ImVec2(14, 12);
+    style.ItemSpacing = ImVec2(8, 7);
+    style.FramePadding = ImVec2(6, 5);
+    style.FrameRounding = 4;
+    style.WindowRounding = 8;
+    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.055f, 0.08f, 0.12f, 0.97f);
+    style.Colors[ImGuiCol_Border] = ImVec4(0.19f, 0.26f, 0.32f, 1);
+    style.Colors[ImGuiCol_FrameBg] = ImVec4(0.12f, 0.17f, 0.23f, 1);
+    style.Colors[ImGuiCol_Button] = ImVec4(0.14f, 0.21f, 0.28f, 1);
+    style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.11f, 0.44f, 0.42f, 1);
+    style.Colors[ImGuiCol_ButtonActive] = selected;
+    style.Colors[ImGuiCol_CheckMark] = style.Colors[ImGuiCol_SliderGrab] = accent;
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init("#version 330 core");
+    active = Panel::Particles;
+    windowed = WindowPlacement{};
+    settings = Settings{};
+    Engine::EnableVsync(settings.vsync);
+    applySettings();
+}
 
-    // Load Fonts
-    // - If no fonts are loaded, dear imgui will use the default font. You can also load multiple fonts and use ImGui::PushFont()/PopFont() to select them.
-    // - AddFontFromFileTTF() will return the ImFont* so you can store it if you need to select the font among multiple.
-    // - If the file cannot be loaded, the function will return NULL. Please handle those errors in your application (e.g. use an assertion, or display an error and quit).
-    // - The fonts will be rasterized at a given size (w/ oversampling) and stored into a texture when calling ImFontAtlas::Build()/GetTexDataAsXXXX(), which ImGui_ImplXXXX_NewFrame below will call.
-    // - Read 'docs/FONTS.md' for more instructions and details.
-    // - Remember that in C/C++ if you want to include a backslash \ in a string literal you need to write a double backslash \\ !
-    //io.Fonts->AddFontDefault();
-    //io.Fonts->AddFontFromFileTTF("../../misc/fonts/Roboto-Medium.ttf", 16.0f);
-    //io.Fonts->AddFontFromFileTTF("../../misc/fonts/Cousine-Regular.ttf", 15.0f);
-    //io.Fonts->AddFontFromFileTTF("../../misc/fonts/DroidSans.ttf", 16.0f);
-    //io.Fonts->AddFontFromFileTTF("../../misc/fonts/ProggyTiny.ttf", 10.0f);
-    //ImFont* font = io.Fonts->AddFontFromFileTTF("c:\\Windows\\Fonts\\ArialUni.ttf", 18.0f, NULL, io.Fonts->GetGlyphRangesJapanese());
-    //IM_ASSERT(font != NULL);
+void GuiDrawer::ClearScene()
+{
+    const auto& c = settings.background;
+    glClearColor(c.x, c.y, c.z, 1);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
 void GuiDrawer::End()
@@ -53,63 +152,82 @@ void GuiDrawer::End()
     ImGui::DestroyContext();
 }
 
+void GuiDrawer::ParticlePanel()
+{
+    section("EMITTER");
+    ImGui::TextDisabled("Hold P to emit particles");
+    ImGui::PushItemWidth(-1);
+    ImGui::TextUnformatted("Position   X / Y / Z");
+    ImGui::DragFloat3("##position", &particlePosition.x, 0.05f, -1000, 1000, "%.2f");
+    ImGui::TextUnformatted("Velocity   X / Y / Z");
+    ImGui::SliderFloat3("##velocity", &particleSpeed.x, -10, 10, "%.2f");
+    ImGui::TextUnformatted("Lifetime");
+    ImGui::SliderFloat("##life", &particleLifeTime, 0.1f, 10, "%.2f s", ImGuiSliderFlags_AlwaysClamp);
+
+    section("APPEARANCE");
+    ImGui::TextUnformatted("Birth color");
+    ImGui::ColorEdit3("##birth", &particleColorBirth.x);
+    ImGui::TextUnformatted("Death color");
+    ImGui::ColorEdit3("##death", &particleColorDeath.x);
+    ImGui::TextUnformatted("Scale");
+    ImGui::SliderFloat("##start", &particleScaleBirth, 0, 10, "Birth   %.2f");
+    ImGui::SliderFloat("##end", &particleScaleDeath, 0, 10, "Death   %.2f");
+    ImGui::PopItemWidth();
+}
+
+void GuiDrawer::BuildHud()
+{
+    const auto& io = ImGui::GetIO();
+    const float width = io.DisplaySize.x;
+    if (width <= 0 || io.DisplaySize.y <= 0) return;
+
+    constexpr float barHeight = 38;
+    ImGui::SetNextWindowPos(ImVec2(0, 0));
+    ImGui::SetNextWindowSize(ImVec2(width, barHeight));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 6));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
+    if (ImGui::Begin("##PinguBar", nullptr, fixed | ImGuiWindowFlags_NoScrollbar |
+                     ImGuiWindowFlags_NoScrollWithMouse))
+    {
+        if (width >= 380)
+        {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(accent, "PINGU");
+            ImGui::SameLine(70);
+        }
+        const float buttonWidth = (std::min)(104.f, (std::max)(1.f, (width - 24) / 2));
+        tab("Particles", Panel::Particles, buttonWidth);
+        ImGui::SameLine();
+        tab("Settings", Panel::Settings, buttonWidth);
+        if (width >= 480)
+        {
+            ImGui::SameLine(width - 175);
+            ImGui::TextDisabled("%d x %d   %.0f FPS", Engine::resX, Engine::resY, io.Framerate);
+        }
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(2);
+
+    const float available = io.DisplaySize.y - barHeight - 16;
+    if (active == Panel::None || available < 32 || width < 48) return;
+    const bool particles = active == Panel::Particles;
+    ImGui::SetNextWindowPos(ImVec2(8, barHeight + 8));
+    ImGui::SetNextWindowSize(ImVec2((std::min)(320.f, width - 16),
+        (std::min)(available, particles ? 456.f : 316.f)));
+    if (ImGui::Begin(particles ? "##Emitter" : "##Settings", nullptr, fixed))
+    {
+        if (particles) ParticlePanel();
+        else settingsPanel();
+    }
+    ImGui::End();
+}
+
 void GuiDrawer::Draw()
 {
-    // Start the Dear ImGui frame
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
-
-    // 1. Show the big demo window (Most of the sample code is in ImGui::ShowDemoWindow()! You can browse its code to learn more about Dear ImGui!).
-    /*if (show_demo_window)
-        ImGui::ShowDemoWindow(&show_demo_window);*/
-
-    // 2. Show a simple window that we create ourselves. We use a Begin/End pair to created a named window.
-    //{
-    //    static float f = 0.0f;
-    //    static int counter = 0;
-
-    //    ImGui::Begin("Hello, world!");                          // Create a window called "Hello, world!" and append into it.
-
-    //    ImGui::Text("This is some useful text.");               // Display some text (you can use a format strings too)
-    //    ImGui::Checkbox("Demo Window", &show_demo_window);      // Edit bools storing our window open/close state
-    //    ImGui::Checkbox("Another Window", &show_another_window);
-
-    //    ImGui::SliderFloat("float", &f, 0.0f, 1.0f);            // Edit 1 float using a slider from 0.0f to 1.0f
-    //    ImGui::ColorEdit3("clear color", (float*)&clear_color); // Edit 3 floats representing a color
-
-    //    if (ImGui::Button("Button"))                            // Buttons return true when clicked (most widgets return true when edited/activated)
-    //        counter++;
-    //    ImGui::SameLine();
-    //    ImGui::Text("counter = %d", counter);
-
-    //    ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", 1000.0f / ImGui::GetIO().Framerate, ImGui::GetIO().Framerate);
-    //    ImGui::End();
-    //}
-
-    // 3. Show another simple window.
-    //if (show_another_window)
-    //{
-    //    ImGui::Begin("Another Window", &show_another_window);   // Pass a pointer to our bool variable (the window will have a closing button that will clear the bool when clicked)
-    //    ImGui::Text("Hello from another window!");
-    //    if (ImGui::Button("Close Me"))
-    //        show_another_window = false;
-    //    ImGui::End();
-    //}
-
-    // Particle System window
-    ImGui::Begin("Particle System Manager"); // Create window
-
-    ImGui::SliderFloat3("Starting Position", (float*)&particlePosition, -1000.0f, 1000.0f); // Edit 3 floats using a slider
-    ImGui::ColorEdit3("Birth Color", (float*)&particleColorBirth); // Edit 3 floats representing a color
-    ImGui::ColorEdit3("Death Color", (float*)&particleColorDeath); // Edit 3 floats representing a color
-    ImGui::SliderFloat3("Starting Speed", (float*)&particleSpeed, -10.0f, 10.0f); // Edit 3 floats representing a vec3
-    ImGui::SliderFloat("Birth Scale", &particleScaleBirth, 0.0f, 10.0f); // Edit 1 float using a slider
-    ImGui::SliderFloat("Death Scale", &particleScaleDeath, 0.0f, 10.0f); // Edit 1 float using a slider
-    ImGui::SliderFloat("Life Time", &particleLifeTime, 0.1f, 10.0f); // Edit 1 float using a slider
-
-    ImGui::End(); // Destroy window
-
+    BuildHud();
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }

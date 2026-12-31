@@ -22,7 +22,6 @@ int main(int argc, char** argv)
 	// Create window of given resolution and choose if using fullscreen
 	GLFWwindow* window = Engine::CreateWindow(800, 600, false);
 	if (!window) return 2;
-	Engine::EnableVsync(true); // Enable vertical synchronization
 
 	World world; // Create world object
 	if (!world.Init(window)) // Create prerequisites
