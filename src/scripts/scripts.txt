@@ -1,0 +1,3 @@
+# One entry per instance. Uncomment the next line to spin the first mesh.
+# spin.lua mesh 1
+hello.lua

@@ -1,7 +1,7 @@
 #pragma once
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
-#include <stdio.h>
+#include "ScriptingSystem.h"
 
 #include "imgui/imgui.h"
 #include "imgui/imgui_impl_glfw.h"
@@ -12,8 +12,9 @@ class GuiDrawer
 	public:
 		static void Init(GLFWwindow* window);
 		static void End();
-		static void Draw();
+		static ScriptingSystem::Command Draw(const ScriptingSystem* scripts = nullptr);
 		static void ClearScene();
+		static bool PhotoMode();
 
 		static ImVec4 particlePosition;
 		static ImVec4 particleColorBirth, particleColorDeath;
@@ -22,6 +23,6 @@ class GuiDrawer
 		static float particleLifeTime;
 	private:
 		friend struct RegressionAccess;
-		static void BuildHud();
+		static ScriptingSystem::Command BuildHud(const ScriptingSystem* scripts);
 		static void ParticlePanel();
 };

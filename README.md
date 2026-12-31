@@ -29,10 +29,93 @@ A real-time 3D graphics engine built from scratch in C++ and OpenGL 3.3 Core, de
 - **AABB collision detection** — bounding sphere intersection test (reuses frustum culling radius logic)
 - **Collision resolution** — automatic de-penetration pushes intersecting objects outside each other's bounding volumes
 
+### Photo Mode
+
+Click **Photo Mode** to freeze world time, Lua callbacks, particle emission and aging,
+demo movement and collision response. Hold the right mouse button and use the normal
+camera controls to compose a shot. The fixed panel lists WASD, Q/E and Left Shift.
+F10 toggles both the panel and toolbar. Esc also works with the HUD hidden and restores the previous panel. Use your platform's
+screenshot shortcut. Esc or Exit Photo restores the gameplay camera. F5 is ignored
+while frozen. The previous Lua pause state is preserved.
+
 ### Scripting
-- **Lua 5.4.4** scripting via `ScriptingSystem::CallFunctionByName()`
-- Engine calls `Init()` and `Update()` Lua functions automatically each frame if defined
-- Decoupled from C++ — scene logic can be written entirely in Lua scripts
+
+World reads `src/scripts/scripts.txt` relative to the working directory. Launch from the
+repository root to edit source files directly. If running a packaged build, edit its own
+src/scripts copy (a rebuild may overwrite it). Save and press F5. No restart or C++ build
+is needed for Lua code or registrations.
+
+```text
+hello.lua
+spin.lua mesh 1
+spin.lua mesh 2
+```
+
+Files live beside the list. Use simple filenames without spaces. Comments start with #.
+Each attached instance has a separate state and a self table with kind and index.
+A plain filename runs globally without self. Targets use 1-based scene order, so check
+indices after reordering the scene. The sample spin.lua rotates its target.
+F5 replaces the complete set, resets Lua locals, runs new Init callbacks and keeps the
+live scene. A manifest, load or Init error keeps the previous set and staged scene intact.
+Update errors after a successful reload disable the failing instance. An empty list unloads all.
+Restart the executable for a fresh scene.
+
+Open **Lua** in the top bar to see the running instances, their targets and the last error.
+Start / Reload uses the F5 path. Pause freezes Lua updates only. Step runs one Lua update
+using the current frame delta and stays paused. Resume keeps local variables. Stop runs End
+and unloads the scripts. A successful reload clears old diagnostics and keeps a paused
+session paused. Camera input, rendering and physics continue independently.
+
+Each script has a persistent Lua state. Init runs once, Update receives seconds since the last
+frame after camera input and before rendering, and End runs on shutdown in reverse load order.
+Only Update is required. Callbacks return nil or a number (ignored for compatibility).
+For example, replace hello.lua with this script to move along X for the first two seconds.
+
+```lua
+local remaining = 2
+function Update(dt)
+    local step = math.min(dt, remaining)
+    local x, y, z = engine.camera()
+    engine.setCamera(x + step, y, z)
+    remaining = remaining - step
+end
+```
+
+- `engine.camera()` reads world coordinates. `engine.setCamera(x, y, z)` accepts finite float-range numbers.
+- `engine.resolution()` returns framebuffer width and height. `engine.time()` returns elapsed engine seconds.
+- Scripts run in registration order. A successful callback commits frame changes for subsequent scripts.
+  A failed load or update reports the file and phase, discards pending frame changes and drops only that script.
+### Gameplay bindings
+
+Scene indices start at 1 in the current group order. Use `engine.count(kind)` for
+`"mesh"`, `"model"` or `"light"`. Read and write `position`, `rotation` (degrees),
+`scale` and `color` (RGB) as triples, and `visible` as a boolean. Visibility only
+controls drawing. The current Phong shader uses light 1 even when its geometry is hidden.
+Material settings are shared. Geometry bindings transform existing instances, not vertex buffers.
+
+```lua
+function Update(dt)
+    local x,y,z = engine.get("mesh", 1, "rotation")
+    engine.set("mesh", 1, "rotation", x, (y + 60 * dt) % 360, z)
+    engine.set("light", 1, "color", 1, 0.7, 0.4)
+    engine.material("ambient", 0.2, 0.15, 0.1)
+    if engine.keyDown(70) then engine.emit(3) end -- F
+end
+```
+
+`engine.material(field)` reads ambient, diffuse, specular or shininess. Supply RGB
+or a positive shininess value to write. Emission uses the HUD emitter and is capped
+at 1000 scripted particles per frame. Key codes are GLFW integers.
+
+For a fork, register C functions before loading scripts with `scripts.Register("jump", jump)`.
+See keyDown in World.cpp and include LuaApi.h for the platform Lua headers.
+Use `ScriptingSystem::Context(L)` only during the callback. Do not retain references,
+throw C++ exceptions through Lua, or hold RAII objects across Lua errors. Only edits
+to the staged frame roll back on failure. Native external side effects do not.
+Frame staging copies instance properties per script, never meshes or GPU resources.
+
+- Base functions (except load, loadfile and dofile), math, string and table are available. Run trusted code only.
+  Calls are synchronous and have no CPU or memory quota.
 
 ### Editor GUI
 - **Dear ImGui** integrated as a Singleton `GuiDrawer` with `Init()`, `Draw()`, `End()` lifecycle
@@ -62,7 +145,7 @@ FrustumCulling  — MeshInFrustum() / ModelInFrustum() using Radar Approach
 CollisionSystem — bounding sphere intersection + de-penetration
 ParticleSystem  — per-particle VBO, lifetime interpolation, back-to-front draw
 GuiDrawer       — Dear ImGui Singleton, Particle System Manager panel
-ScriptingSystem — Lua 5.4.4 bridge, CallFunctionByName()
+ScriptingSystem — persistent Lua states, lifecycle and camera bindings
 ```
 
 Main loop per frame:

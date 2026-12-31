@@ -30,13 +30,17 @@ struct RegressionAccess
     }
     static GLuint quad(const ParticleSystem& p) { return p.particleMesh.vao.id; }
     static void setProgram(Model& model, GLuint id) { model.shaderID = id; }
-    static void hud() { GuiDrawer::BuildHud(); }
+    static auto hud(const ScriptingSystem* s = nullptr) { return GuiDrawer::BuildHud(s); }
+    static GLuint program(const World& world) { return world.objectShader.id; }
+    static const Mesh& cube(const World& world) { return world.meshObjects.front(); }
+    static glm::vec3 eye(const World& world) { return world.camera.position; }
     static void frame(World& w, GLFWwindow* win)
     {
         w.BeforeUpdate(win);
         w.Update(win);
         w.AfterUpdate(win);
     }
+    static void photoMode();
     static bool ready(const ParticleSystem& p) { return p.buffersReady; }
 };
 
@@ -189,21 +193,7 @@ static void xml()
     CHECK(parser.Init("ok.xml", 0));
 }
 
-static void script()
-{
-    const auto path = asset("src/scripts/hello.lua");
-    std::ostringstream result;
-    auto* saved = std::cout.rdbuf(result.rdbuf());
-    try {
-        ScriptingSystem::CallFunctionByName(path.c_str(), "Init");
-        ScriptingSystem::CallFunctionByName(path.c_str(), "Update");
-    } catch (...) {
-        std::cout.rdbuf(saved);
-        throw;
-    }
-    std::cout.rdbuf(saved);
-    CHECK(result.str() == "1\n2\n");
-}
+#include "lua_cases.inc"
 
 static void image()
 {
@@ -375,6 +365,150 @@ static void particleGpu()
     s.Delete();
 }
 
+void RegressionAccess::photoMode()
+{
+    GuiDrawer::Init(window);
+    GuiDrawer::Draw();
+    auto ui = [](float x, bool down, bool f10 = false, bool escape = false) {
+        auto& io = ImGui::GetIO();
+        io.DisplaySize = ImVec2(800, 600);
+        io.MousePos = ImVec2(x, 18);
+        io.MouseDown[0] = down;
+        io.KeysDown[GLFW_KEY_F10] = f10;
+        io.KeysDown[GLFW_KEY_ESCAPE] = escape;
+        io.DeltaTime = 1.f / 60;
+        ImGui::NewFrame();
+        hud();
+        ImGui::Render();
+    };
+    auto click = [&](float x) {
+        ui(x, false);
+        ui(x, true);
+        ui(x, false);
+    };
+
+    World w;
+    w.camera.Init(800, 600, {0,0,0}, 70, 0.1f, 20);
+    w.meshObjects.resize(2);
+    for (auto& m : w.meshObjects)
+    {
+        m.position = m.rotation = glm::vec3(0);
+        m.color = m.scale = glm::vec3(1);
+    }
+    w.particleSystem.Init(1);
+    emit(w.particleSystem, 0, 1);
+    writeFile("clock.lua", "function Update(dt) engine.setCamera(engine.time(),dt,0) end");
+    w.CaptureFrame();
+    CHECK(w.scripts.Load("clock.lua", w.frame));
+    Engine::deltaTime = 0.125;
+    w.ViewCamera();
+    w.Simulate(window);
+    CHECK(w.camera.position.x == 0.125f);
+    const auto particle = pool(w.particleSystem).front();
+    ui(0, false);
+    click(450);
+    CHECK(GuiDrawer::PhotoMode());
+    const auto* panel = ImGui::FindWindowByName("##PhotoMode");
+    CHECK(panel && panel->Active && (panel->Flags & ImGuiWindowFlags_NoMove));
+    CHECK(!ImGui::FindWindowByName("##Emitter")->Active);
+    w.ResolveCollisions();
+    CHECK(w.meshObjects[0].position == glm::vec3(0));
+    auto& photo = w.ViewCamera();
+    CHECK(&photo != &w.camera && photo.position == w.camera.position);
+    photo.position.x = 99;
+    Engine::deltaTime = 2;
+    for (int i = 0; i < 5; ++i)
+    {
+        CHECK(w.ViewCamera().position.x == 99);
+        w.Simulate(window);
+        w.ResolveCollisions();
+    }
+    CHECK(w.gameTime == 0.125 && w.camera.position.x == 0.125f);
+    CHECK(w.meshObjects[0].position == glm::vec3(0));
+    CHECK(pool(w.particleSystem).front().lifeRemaining == particle.lifeRemaining);
+    CHECK(pool(w.particleSystem).front().position == particle.position);
+    click(160);
+    ui(0, false);
+    CHECK(!panel->Active && !ImGui::FindWindowByName("##PinguBar")->Active);
+    ui(0, false, true);
+    CHECK(panel->Active && ImGui::FindWindowByName("##PinguBar")->Active);
+    ui(0, false);
+    ui(0, false, true);
+    CHECK(!panel->Active && !ImGui::FindWindowByName("##PinguBar")->Active);
+    ui(0, false, false, true);
+    CHECK(!GuiDrawer::PhotoMode() && !panel->Active);
+    CHECK(ImGui::FindWindowByName("##PinguBar")->Active);
+    CHECK(ImGui::FindWindowByName("##Emitter")->Active);
+    CHECK(w.ViewCamera().position.x == 0.125f);
+    click(450);
+    CHECK(GuiDrawer::PhotoMode() && panel->Active);
+    click(60);
+    CHECK(!GuiDrawer::PhotoMode() && w.ViewCamera().position.x == 0.125f);
+    Engine::deltaTime = 0.125;
+    w.Simulate(window);
+    w.ResolveCollisions();
+    CHECK(w.camera.position.x == 0.25f && w.gameTime == 0.25);
+    CHECK(pool(w.particleSystem).front().lifeRemaining == 0.75f);
+    CHECK(w.meshObjects[0].position.x == 1);
+    CHECK(w.scripts.End(w.frame));
+    w.particleSystem.End();
+    GuiDrawer::End();
+}
+
+static void luaHud()
+{
+    GuiDrawer::Init(window);
+    GuiDrawer::Draw();
+    ScriptingSystem scripts;
+    ScriptingSystem::Frame state;
+    state.meshes.resize(1);
+    writeFile("scripts.txt", "move.lua mesh 1");
+    writeFile("move.lua", "local n=0 function Update() n=n+1 engine.setCamera(n,0,0) end");
+    using Cmd = ScriptingSystem::Command;
+    auto frame = [&](float x, float y, bool down) {
+        auto& io = ImGui::GetIO();
+        io.DisplaySize = ImVec2(800, 600);
+        io.MousePos = ImVec2(x, y);
+        io.MouseDown[0] = down;
+        io.DeltaTime = 1.f / 60;
+        ImGui::NewFrame();
+        const auto cmd = RegressionAccess::hud(&scripts);
+        ImGui::Render();
+        return cmd;
+    };
+    auto click = [&](float x, float y, Cmd expected, bool ok = true) {
+        CHECK(frame(x,y,false) == Cmd::Idle);
+        CHECK(frame(x,y,true) == Cmd::Idle);
+        const auto cmd = frame(x,y,false);
+        CHECK(cmd == expected);
+        CHECK(scripts.Control(cmd, "scripts.txt", state) == ok);
+    };
+    frame(0,0,false);
+    click(340, 18, Cmd::Idle);
+    const auto* panel = ImGui::FindWindowByName("##Lua");
+    CHECK(panel && panel->Active && (panel->Flags & ImGuiWindowFlags_NoMove));
+    click(80, 98, Cmd::Reload);
+    CHECK(scripts.Count() == 1 && scripts.InstanceName(0) == "move.lua  /  mesh 1");
+    CHECK(scripts.Update(state) && state.camera.x == 1);
+    click(80, 131, Cmd::Pause);
+    CHECK(scripts.Paused() && scripts.Update(state) && state.camera.x == 1);
+    click(80, 164, Cmd::Step);
+    CHECK(scripts.Update(state) && state.camera.x == 2);
+    CHECK(scripts.Update(state) && state.camera.x == 2);
+    writeFile("move.lua", "function Update(");
+    click(80, 98, Cmd::Reload, false);
+    CHECK(scripts.Paused() && !scripts.LastError().empty());
+    click(80, 131, Cmd::Resume);
+    CHECK(scripts.Update(state) && state.camera.x == 3 && !scripts.LastError().empty());
+    writeFile("move.lua", "function Update() engine.setCamera(42,0,0) end");
+    click(80, 98, Cmd::Reload);
+    CHECK(scripts.LastError().empty() && scripts.Update(state) && state.camera.x == 42);
+    click(240, 131, Cmd::Stop);
+    CHECK(!scripts.Count() && !scripts.Paused());
+    click(80, 131, Cmd::Idle);
+    GuiDrawer::End();
+}
+
 static void fixedHud()
 {
     GuiDrawer::Init(window);
@@ -472,7 +606,9 @@ int main(int argc, char** argv)
         {"camera_turn", cameraTurn, false},
         {"unequal_radii", unequalRadii, false},
         {"particle_motion", particleMotion, false},
-        {"lua_recovery", luaRecovery, false},
+        {"lua_recovery", luaRecovery, false}, {"lua_bindings", luaBindings, false},
+        {"lua_gameplay", luaGameplay, false}, {"lua_reload", luaReload, false},
+        {"lua_validation", luaValidation, false},
         {"context_restart", contextRestart, true},
         {"idle_input", idleInput, true},
         {"frame_clock", frameClock, true},
@@ -487,7 +623,7 @@ int main(int argc, char** argv)
         {"lua", script, false}, {"image", image, false}, {"world", world, false},
         {"buffers", buffers, true}, {"shaders", shaders, true}, {"lighting", lighting, true},
         {"model", model, true}, {"texture", texture, true}, {"particle_gpu", particleGpu, true},
-        {"fixed_hud", fixedHud, true}, {"gui", gui, true}, {"scene_assets", sceneAssets, false},
+        {"photo_mode", RegressionAccess::photoMode, true}, {"lua_hud", luaHud, true}, {"fixed_hud", fixedHud, true}, {"gui", gui, true}, {"scene_assets", sceneAssets, false},
         {"hierarchy", hierarchy, true}, {"siblings", siblingIsolation, true},
         {"parent_transform", parentTransform, true}, {"transforms", transforms, true},
         {"collision_render", collisionRender, true}, {"materials", materials, true},

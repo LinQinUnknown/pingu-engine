@@ -29,14 +29,26 @@ class World
 	private:
 		void BeforeUpdate(GLFWwindow* window);
 		void Update(GLFWwindow* window);
+		void Simulate(GLFWwindow* window);
+		void ResolveCollisions();
+		Camera& ViewCamera();
 		void AfterUpdate(GLFWwindow* window);
 		void ReloadModels();
 
 		// INSTANCES
+		ScriptingSystem scripts;
+        bool reloadHeld = false;
+        ScriptingSystem::Command command = ScriptingSystem::Command::Idle;
+        void ScriptControl(ScriptingSystem::Command action);
+		ScriptingSystem::Frame frame;
+		void CaptureFrame();
+		void ApplyFrame();
 		XmlParser parser;
 		ParticleSystem particleSystem;
 		Shader objectShader, lightShader;
-		Camera camera;
+		Camera camera, photoCamera;
+		bool frozen = false;
+		double gameTime = 0;
 		std::vector<Mesh> meshLights, meshObjects;
 		Mesh origin;
 

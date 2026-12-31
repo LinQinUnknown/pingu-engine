@@ -204,8 +204,21 @@ static void demoScene()
         fs::create_directories(source);
         fs::copy(root / source, source, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
     }
+    fs::create_directories("src/scripts");
+    writeFile("src/scripts/scripts.txt", "hello.lua\n");
+    writeFile("src/scripts/hello.lua",
+        "function Init() engine.setCamera(0,0,0.25) end\n"
+        R"(function Update(dt)
+            engine.setCamera(0,0,0.5)
+            assert(type(engine.keyDown(65)) == "boolean")
+            engine.set("mesh",1,"rotation",0,45,0)
+            engine.set("model",1,"visible",false)
+            engine.set("light",1,"color",0.5,1,0.25)
+            engine.material("ambient",0.125,0.25,0.5)
+        end)");
     World world;
     CHECK(world.Init(window));
+    CHECK(RegressionAccess::eye(world).z == 0.25f);
     const GLenum startup = glGetError();
     CHECK(startup == GL_NO_ERROR || startup == GL_INVALID_OPERATION);
     CHECK(glGetError() == GL_NO_ERROR);
@@ -227,6 +240,18 @@ static void demoScene()
     }
     glEnable(GL_DEPTH_TEST);
     RegressionAccess::frame(world, window);
+    CHECK(RegressionAccess::eye(world).z == 0.5f);
+    CHECK(RegressionAccess::cube(world).rotation.y == 45 && !world.modelObjects[0].visible);
+    const auto program = RegressionAccess::program(world);
+    auto checkUniform = [&](const char* name, glm::vec3 expected) {
+        const auto location = glGetUniformLocation(program, name);
+        CHECK(location >= 0);
+        glm::vec3 value;
+        glGetUniformfv(program, location, glm::value_ptr(value));
+        CHECK(value == expected);
+    };
+    checkUniform("lightColor", {0.5f, 1, 0.25f});
+    checkUniform("material.ambient", {0.125f, 0.25f, 0.5f});
     CHECK(glGetError() == GL_NO_ERROR);
     CHECK(ImGui::GetDrawData() && ImGui::GetDrawData()->Valid);
     world.End();
