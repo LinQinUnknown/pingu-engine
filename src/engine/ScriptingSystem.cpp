@@ -1,6 +1,9 @@
 #include "ScriptingSystem.h"
 #include "LuaApi.h"
 #include <utility>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <cmath>
 #include <limits>
 
@@ -177,6 +180,8 @@ namespace
 struct ScriptingSystem::Script
 {
     std::string path;
+    std::string kind;
+    int index = 0;
     Frame snapshot;
     std::vector<Binding> bindings;
     // The address captured by Lua stays stable until after lua_close.
@@ -200,6 +205,15 @@ struct ScriptingSystem::Script
                 lua_setfield(L, -2, entry.name.c_str());
             }
             lua_pop(L, 1);
+            if (!self.kind.empty())
+            {
+                lua_newtable(L);
+                lua_pushstring(L, self.kind.c_str());
+                lua_setfield(L, -2, "kind");
+                lua_pushinteger(L, self.index);
+                lua_setfield(L, -2, "index");
+                lua_setglobal(L, "self");
+            }
             if (luaL_loadfilex(L, self.path.c_str(), "t") != LUA_OK)
                 return lua_error(L);
             lua_call(L, 0, 0);
@@ -262,11 +276,19 @@ bool ScriptingSystem::Register(const std::string& name, Function fn)
     return true;
 }
 
-bool ScriptingSystem::Load(const std::string& path, Frame& frame)
+bool ScriptingSystem::Load(const std::string& path, Frame& frame, const std::string& kind, int index)
 {
     error.clear();
+    const auto size = kind == "mesh" ? frame.meshes.size() :
+                      kind == "model" ? frame.models.size() :
+                      kind == "light" ? frame.lights.size() : 0;
+    if (kind.empty() ? index != 0 : (index < 1 || static_cast<size_t>(index) > size))
+    {
+        error = path + ": invalid scene target";
+        return false;
+    }
     for (const auto& script : scripts)
-        if (script->path == path)
+        if (script->path == path && script->kind == kind && script->index == index)
         {
             error = path + ": already loaded";
             return false;
@@ -274,9 +296,61 @@ bool ScriptingSystem::Load(const std::string& path, Frame& frame)
 
     auto script = std::make_unique<Script>();
     script->path = path;
+    script->kind = kind;
+    script->index = index;
     script->bindings = bindings;
     if (!script->run(Script::Phase::Start, frame, error)) return false;
     scripts.push_back(std::move(script));
+    return true;
+}
+
+bool ScriptingSystem::Reload(const std::string& manifest, Frame& frame)
+{
+    std::ifstream input(manifest);
+    if (!input)
+    {
+        error = manifest + ": cannot open manifest";
+        return false;
+    }
+
+    // Only replace the running instances once all chunks and Init calls succeed.
+    ScriptingSystem candidate;
+    candidate.bindings = bindings;
+    Frame staged = frame;
+    const auto directory = std::filesystem::path(manifest).parent_path();
+    std::string line;
+    int number = 0;
+    while (std::getline(input, line))
+    {
+        ++number;
+        std::istringstream row(line.substr(0, line.find('#')));
+        std::string file, kind, extra;
+        int index = 0;
+        if (!(row >> file)) continue;
+        const std::string location = manifest + ":" + std::to_string(number) + ": ";
+        if (file.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") != std::string::npos ||
+            std::filesystem::path(file).extension() != ".lua" ||
+            ((row >> kind) && (!(row >> index) || (row >> extra))))
+        {
+            error = location + "expected file.lua [mesh|model|light index]";
+            return false;
+        }
+        if (!candidate.Load((directory / file).string(), staged, kind, index))
+        {
+            error = location + candidate.Error();
+            return false;
+        }
+    }
+    if (input.bad())
+    {
+        error = manifest + ": read failed";
+        return false;
+    }
+
+    // Old End callbacks may report errors but cannot overwrite the new scene.
+    End(frame);
+    scripts.swap(candidate.scripts);
+    frame = std::move(staged);
     return true;
 }
 

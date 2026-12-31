@@ -462,7 +462,7 @@ int main(int argc, char** argv)
         {"unequal_radii", unequalRadii, false},
         {"particle_motion", particleMotion, false},
         {"lua_recovery", luaRecovery, false}, {"lua_bindings", luaBindings, false},
-        {"lua_gameplay", luaGameplay, false},
+        {"lua_gameplay", luaGameplay, false}, {"lua_reload", luaReload, false},
         {"lua_validation", luaValidation, false},
         {"context_restart", contextRestart, true},
         {"idle_input", idleInput, true},

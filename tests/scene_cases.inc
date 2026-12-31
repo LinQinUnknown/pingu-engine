@@ -205,6 +205,7 @@ static void demoScene()
         fs::copy(root / source, source, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
     }
     fs::create_directories("src/scripts");
+    writeFile("src/scripts/scripts.txt", "hello.lua\n");
     writeFile("src/scripts/hello.lua",
         "function Init() engine.setCamera(0,0,0.25) end\n"
         R"(function Update(dt)

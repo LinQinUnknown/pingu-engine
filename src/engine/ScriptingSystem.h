@@ -35,7 +35,8 @@ public:
     // Register before loading. Native bindings access the current staged frame.
     bool Register(const std::string& name, Function fn);
     static Frame& Context(lua_State* state);
-    bool Load(const std::string& path, Frame& frame);
+    bool Load(const std::string& path, Frame& frame, const std::string& kind = {}, int index = 0);
+    bool Reload(const std::string& manifest, Frame& frame);
     bool Update(Frame& frame);
     bool End(Frame& frame);
     const std::string& Error() const { return error; }

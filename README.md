@@ -31,9 +31,25 @@ A real-time 3D graphics engine built from scratch in C++ and OpenGL 3.3 Core, de
 
 ### Scripting
 
-World loads `src/scripts/hello.lua` at startup. CMake stages the scripts beside the executable.
-Edit the source script, rebuild and restart. Register additional trusted scripts explicitly
-with `scripts.Load(path, frame)` in World::Init. Only registered paths run.
+World reads `src/scripts/scripts.txt` relative to the working directory. Launch from the
+repository root to edit source files directly. If running a packaged build, edit its own
+src/scripts copy (a rebuild may overwrite it). Save and press F5. No restart or C++ build
+is needed for Lua code or registrations.
+
+```text
+hello.lua
+spin.lua mesh 1
+spin.lua mesh 2
+```
+
+Files live beside the list. Use simple filenames without spaces. Comments start with #.
+Each attached instance has a separate state and a self table with kind and index.
+A plain filename runs globally without self. Targets use 1-based scene order, so check
+indices after reordering the scene. The sample spin.lua rotates its target.
+F5 replaces the complete set, resets Lua locals, runs new Init callbacks and keeps the
+live scene. A manifest, load or Init error keeps the previous set and staged scene intact.
+Update errors after a successful reload disable the failing instance. An empty list unloads all.
+Restart the executable for a fresh scene.
 
 Each script has a persistent Lua state. Init runs once, Update receives seconds since the last
 frame after camera input and before rendering, and End runs on shutdown in reverse load order.

@@ -53,6 +53,13 @@ void World::ApplyFrame()
     apply(frame.lights, modelLights);
 }
 
+void World::ReloadScripts()
+{
+    const bool loaded = scripts.Reload("src/scripts/scripts.txt", frame);
+    if (!scripts.Error().empty()) std::cerr << scripts.Error() << '\n';
+    if (loaded) std::cout << "Lua scripts loaded\n";
+}
+
 bool World::Init(GLFWwindow* window)
 {
 	// Set origin
@@ -116,8 +123,7 @@ bool World::Init(GLFWwindow* window)
 	// Scripts are optional. A broken script should not stop the renderer.
 	scripts.Register("keyDown", keyDown);
 	CaptureFrame();
-	if (!scripts.Load("src/scripts/hello.lua", frame))
-		std::cerr << scripts.Error() << '\n';
+	ReloadScripts();
 	ApplyFrame();
 
 	return true;
@@ -165,6 +171,9 @@ void World::BeforeUpdate(GLFWwindow* window)
 void World::Update(GLFWwindow* window)
 {
 	CaptureFrame();
+	const bool reload = glfwGetKey(window, GLFW_KEY_F5) == GLFW_PRESS;
+	if (reload && !reloadHeld) ReloadScripts();
+	reloadHeld = reload;
 	if (!scripts.Update(frame))
 		std::cerr << scripts.Error() << '\n';
 	ApplyFrame();

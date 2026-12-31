@@ -3,7 +3,7 @@ static void script()
 {
     ScriptingSystem scripts;
     ScriptingSystem::Frame f;
-    CHECK(scripts.Load("src/scripts/hello.lua", f));
+    CHECK(scripts.Reload("src/scripts/scripts.txt", f));
     CHECK(scripts.Update(f));
     CHECK(scripts.End(f));
     CHECK(f.camera == glm::vec3(0));
@@ -146,4 +146,43 @@ static void luaGameplay()
         CHECK(!s.Update(f));
         CHECK(f.lights[0].color == glm::vec3(1,0.5f,0));
     }
+}
+
+static void luaReload()
+{
+    ScriptingSystem s;
+    ScriptingSystem::Frame f;
+    f.meshes.resize(2);
+    f.delta = 0.5;
+    writeFile("spin.lua", Utils::GetFileContents(asset("src/scripts/spin.lua").c_str()));
+    writeFile("scripts.txt", "spin.lua mesh 1\nspin.lua mesh 2 # separate instance\n");
+    CHECK(s.Reload("scripts.txt", f));
+    CHECK(s.Update(f));
+    CHECK(f.meshes[0].rotation.y == 30 && f.meshes[1].rotation.y == 30);
+    writeFile("spin.lua", R"(
+        local n = 0
+        function Init() engine.setCamera(3, 0, 0) end
+        function Update(dt)
+            n = n + 1
+            engine.set(self.kind, self.index, "position", n, 0, 0)
+        end
+    )");
+    writeFile("broken.lua", "function Update(");
+    for (const char* entry : {"broken.lua", "spin.lua mesh 3", "spin.lua mesh 1", "spin.lua mesh"})
+    {
+        writeFile("scripts.txt", std::string("spin.lua mesh 1\n") + entry);
+        CHECK(!s.Reload("scripts.txt", f));
+        CHECK(s.Error().find("scripts.txt:2") != std::string::npos);
+        CHECK(f.camera.x == 0);
+    }
+    CHECK(s.Update(f));
+    CHECK(f.meshes[0].rotation.y == 60 && f.meshes[1].rotation.y == 60);
+    writeFile("scripts.txt", "spin.lua mesh 1\nspin.lua mesh 2");
+    CHECK(s.Reload("scripts.txt", f));
+    CHECK(f.camera.x == 3);
+    CHECK(s.Update(f));
+    CHECK(f.meshes[0].position.x == 1 && f.meshes[1].position.x == 1);
+    writeFile("scripts.txt", "# disable all\n");
+    CHECK(s.Reload("scripts.txt", f));
+    CHECK(s.Update(f) && f.meshes[0].position.x == 1);
 }

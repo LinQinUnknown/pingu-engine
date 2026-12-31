@@ -34,6 +34,8 @@ class World
 
 		// INSTANCES
 		ScriptingSystem scripts;
+        bool reloadHeld = false;
+        void ReloadScripts();
 		ScriptingSystem::Frame frame;
 		void CaptureFrame();
 		void ApplyFrame();
