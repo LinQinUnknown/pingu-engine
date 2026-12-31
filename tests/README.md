@@ -23,6 +23,10 @@ Linux CI uses software rendering. Windows CI runs CPU cases and separately check
 
 ## Scene regressions
 
+* scene_edits verifies world-preserving moves, rejection without mutation, inherited visibility, stale scene handles, child-first deletion and surviving Lua targets.
+* hierarchy_pixels checks actual light marker pixels and a surviving instance of the same asset after deletion.
+* hierarchy_hud drives ImGui with mouse transitions for selection, collapse, visibility, drag, delete confirmation and Photo Mode restoration.
+
 * CPU on both platforms checks the demo scene's model files with Assimp and resolves diffuse images through stb. The counts lock in the current demo content. Update these expectations when intentionally changing the demo.
 * Linux GL tests use real XML, OBJ and MTL files. They check nested and sibling transforms, matrix values read back after drawing and collision separation, material uniforms across draws, per-mesh textures, and ambient-only rendering with an empty scene and one hidden demo frame through World initialization, update, GUI and shutdown.
 * The demo case copies assets to its own working directory. Delete the corresponding tests/work directory in the build tree before rerunning after resource removals.
@@ -43,7 +47,7 @@ PINGU_STRICT=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -L gl 
 
 ## Runtime regressions
 
-24 CPU and 28 GL cases in total. The known material failure above remains isolated.
+25 CPU and 30 GL cases in total. The known material failure above remains isolated.
 The runtime cases add the following checks.
 
 * CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.

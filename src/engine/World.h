@@ -8,6 +8,7 @@
 
 #include "Utils.h"
 #include "GuiDrawer.h"
+#include "HierarchyPanel.h"
 #include "XMLParser.h"
 #include "Camera.h"
 #include "Shader.h"
@@ -43,6 +44,7 @@ class World
 		void CaptureFrame();
 		void ApplyFrame();
 		XmlParser parser;
+        HierarchyPanel hierarchy{parser};
 		ParticleSystem particleSystem;
 		Shader objectShader, lightShader;
 		Camera camera, photoCamera;

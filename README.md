@@ -29,6 +29,25 @@ A real-time 3D graphics engine built from scratch in C++ and OpenGL 3.3 Core, de
 - **AABB collision detection** — bounding sphere intersection test (reuses frustum culling radius logic)
 - **Collision resolution** — automatic de-penetration pushes intersecting objects outside each other's bounding volumes
 
+### Hierarchy
+
+Open **Hierarchy** on the toolbar to edit the live XML scene. Changes last until
+restart. The source XML stays untouched. The built-in cube, pyramid and particle
+system are outside the XML tree.
+
+- Expand branches with the arrows. Select a name to inspect local values and the
+  world position and basis vectors. A gold bulb marks a light source.
+- Uncheck a row to hide geometry in that branch. Descendants retain their own
+  flags. Scripts, collisions and illumination stay active.
+- Drag a name onto another name or onto **Scene** to detach to root. The editor
+  keeps the world transform, rejecting cycles, singular parents and unsupported
+  shear. Escape or release outside a target to cancel.
+- The trash icon asks before removing the entire branch, including hidden nodes.
+  Deletion ends attached scripts. Lua slots stay reserved until restart. When
+  looping through 1 to `engine.count(kind)`, check `engine.exists(kind, i)`
+  before reading or writing an object. Accessing a deleted target raises an error.
+  F5 skips manifest entries for deleted targets until the scene restarts.
+
 ### Photo Mode
 
 Click **Photo Mode** to freeze world time, Lua callbacks, particle emission and aging,

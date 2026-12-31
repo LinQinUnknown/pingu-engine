@@ -60,6 +60,15 @@ namespace
 
     using Entity = ScriptingSystem::Entity;
 
+    const std::vector<Entity>* targetsFor(const Frame& frame, const std::string& kind)
+    {
+        if (kind == "mesh") return &frame.meshes;
+        if (kind == "model") return &frame.models;
+        if (kind == "light") return &frame.lights;
+        if (kind == "group") return &frame.groups;
+        return nullptr;
+    }
+
     std::vector<Entity>& group(lua_State* L)
     {
         auto& frame = ScriptingSystem::Context(L);
@@ -79,6 +88,15 @@ namespace
         return 1;
     }
 
+    int exists(lua_State* L)
+    {
+        const auto& objects = group(L);
+        const auto index = luaL_checkinteger(L, 2);
+        lua_pushboolean(L, index > 0 && static_cast<size_t>(index) <= objects.size() &&
+                           objects[static_cast<size_t>(index - 1)].alive);
+        return 1;
+    }
+
     int property(lua_State* L, bool write)
     {
         auto& objects = group(L);
@@ -86,6 +104,7 @@ namespace
         if (index < 1 || static_cast<size_t>(index) > objects.size())
             return luaL_error(L, "scene index out of range");
         auto& item = objects[static_cast<size_t>(index - 1)];
+        if (!item.alive) return luaL_error(L, "scene object has been deleted");
         static const char* const fields[] = {"position", "rotation", "scale", "color", "visible", nullptr};
         const int field = luaL_checkoption(L, 3, nullptr, fields);
         if (field == 4)
@@ -168,7 +187,7 @@ namespace
         static const luaL_Reg api[] = {
             {"camera", camera}, {"setCamera", setCamera},
             {"resolution", resolution}, {"time", timeSeconds},
-            {"count", count}, {"get", get}, {"set", set},
+            {"count", count}, {"exists", exists}, {"get", get}, {"set", set},
             {"material", material}, {"emit", emitParticles}, {nullptr, nullptr}
         };
         lua_newtable(L);
@@ -274,7 +293,7 @@ ScriptingSystem::~ScriptingSystem() = default;
 bool ScriptingSystem::Register(const std::string& name, Function fn)
 {
     if (!scripts.empty() || !fn || name.empty() || name.find('\0') != std::string::npos) return false;
-    for (const char* reserved : {"camera", "setCamera", "time", "resolution", "count", "get", "set", "material", "emit"})
+    for (const char* reserved : {"camera", "setCamera", "time", "resolution", "count", "exists", "get", "set", "material", "emit"})
         if (name == reserved) return false;
     for (const auto& entry : bindings)
         if (entry.name == name) return false;
@@ -285,11 +304,9 @@ bool ScriptingSystem::Register(const std::string& name, Function fn)
 bool ScriptingSystem::Load(const std::string& path, Frame& frame, const std::string& kind, int index, const std::string& id)
 {
     error.clear();
-    const auto size = kind == "mesh" ? frame.meshes.size() :
-                      kind == "model" ? frame.models.size() :
-                      kind == "light" ? frame.lights.size() :
-                      kind == "group" ? frame.groups.size() : 0;
-    if (kind.empty() ? index != 0 : (index < 1 || static_cast<size_t>(index) > size))
+    const auto* targets = targetsFor(frame, kind);
+    if (kind.empty() ? index != 0 : (!targets || index < 1 || static_cast<size_t>(index) > targets->size() ||
+                                     !targets->at(static_cast<size_t>(index - 1)).alive))
     {
         error = path + ": invalid scene target";
         return false;
@@ -346,9 +363,13 @@ bool ScriptingSystem::Reload(const std::string& manifest, Frame& frame,
         if (!ValidFilename(file) ||
             ((row >> kind) && (!(row >> index) || (row >> extra))))
         {
-            error = location + "expected file.lua [mesh|model|light index]";
+            error = location + "expected file.lua [mesh|model|light|group index]";
             return false;
         }
+        // A manifest is persistent, while deletion only affects this running scene.
+        const auto* targets = targetsFor(staged, kind);
+        if (targets && index > 0 && static_cast<size_t>(index) <= targets->size() &&
+            !targets->at(static_cast<size_t>(index - 1)).alive) continue;
         if (!candidate.Load((directory / file).string(), staged, kind, index))
         {
             error = location + candidate.Error();
@@ -426,6 +447,20 @@ bool ScriptingSystem::Update(Frame& frame)
     if (!error.empty()) lastError = error;
     if (scripts.empty()) paused = false;
     return error.empty();
+}
+
+void ScriptingSystem::Detach(const std::string& kind, int index, Frame& frame)
+{
+    for (auto it = scripts.begin(); it != scripts.end(); )
+    {
+        if ((*it)->kind != kind || (*it)->index != index) { ++it; continue; }
+        std::string diagnostic;
+        if (!(*it)->run(Script::Phase::Stop, frame, diagnostic)) lastError = diagnostic;
+        it = scripts.erase(it);
+    }
+    if (scripts.empty()) paused = step = false;
+    auto& items = kind == "light" ? frame.lights : kind == "model" ? frame.models : frame.groups;
+    if (index > 0 && static_cast<size_t>(index) <= items.size()) items[index - 1].alive = false;
 }
 
 bool ScriptingSystem::End(Frame& frame)

@@ -1,0 +1,23 @@
+#pragma once
+#include "XMLParser.h"
+#include <set>
+
+class HierarchyPanel
+{
+public:
+    explicit HierarchyPanel(const XmlParser& scene) : scene(scene) {}
+    void Draw();
+    void CancelDrag();
+    bool Dragging() const { return !drag.empty(); }
+    std::optional<SceneEdit> pending;
+    std::string error;
+private:
+    friend struct RegressionAccess;
+    const XmlParser& scene;
+    size_t generation = 0;
+    std::string selection, pressed, drag, deleting;
+    std::set<std::string> collapsed;
+    bool cancelled = false;
+    void Row(const GameObject& node, int depth);
+    void Target(const std::string& id);
+};

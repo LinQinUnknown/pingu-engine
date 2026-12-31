@@ -38,12 +38,27 @@ struct GameObject
     const char* Kind() const { return light ? "light" : renderer ? "model" : "group"; }
 };
 
+struct SceneEdit
+{
+    enum class Kind { Visibility, Move, Delete };
+    Kind kind;
+    size_t generation;
+    std::string id, parent;
+    bool visible = true;
+};
+
 class XmlParser
 {
 public:
     bool Init(const char* path, GLuint firstTextureID);
     void CreateModels(std::vector<Model>& lights, std::vector<Model>& objects, GLuint program = 0);
     void Sync(std::vector<Model>& lights, std::vector<Model>& objects);
+    size_t generation = 0;
+    const GameObject* Find(const std::string& id) const;
+    size_t BranchSize(const GameObject& node) const;
+    bool CanMove(const std::string& id, const std::string& parent, LocalTransform& result, std::string& error) const;
+    bool Apply(const SceneEdit& edit, std::vector<Model>& lights, std::vector<Model>& objects,
+               ScriptingSystem& scripts, ScriptingSystem::Frame& frame, std::string& error);
     std::vector<GameObject> nodes;
     std::vector<Model> groups;
     std::vector<ScriptingSystem::Attachment> attachments;
