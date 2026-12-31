@@ -1,11 +1,12 @@
 #include "GuiDrawer.h"
+#include "HierarchyPanel.h"
 #include "Engine.h"
 #include "WindowSystem.h"
 #include <algorithm>
 
 namespace
 {
-    enum class Panel { None, Particles, Settings, Lua };
+    enum class Panel { None, Particles, Settings, Lua, Hierarchy };
     Panel active = Panel::Particles;
     bool photo = false, hideHud = false;
     struct Settings
@@ -225,7 +226,7 @@ void GuiDrawer::ParticlePanel()
     ImGui::PopItemWidth();
 }
 
-ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, const InputSnapshot& input)
+ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, const InputSnapshot& input, HierarchyPanel* hierarchy)
 {
     Command action = Command::Idle;
     const auto& io = ImGui::GetIO();
@@ -260,13 +261,13 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
         }
         else
         {
-            if (width >= 535)
+            if (width >= 640)
             {
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextColored(accent, "PINGU");
                 ImGui::SameLine(70);
             }
-            const float buttonWidth = (std::min)(104.f, (std::max)(1.f, (width - 40) / 4));
+            const float buttonWidth = (std::min)(104.f, (std::max)(1.f, (width - (width >= 640 ? 112 : 48)) / 5));
             tab("Particles", Panel::Particles, buttonWidth);
             ImGui::SameLine();
             tab("Settings", Panel::Settings, buttonWidth);
@@ -275,8 +276,10 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
             ImGui::SameLine();
             if (ImGui::Button(width < 400 ? "Photo" : "Photo Mode", ImVec2(buttonWidth, 26)))
                 photo = true;
+            ImGui::SameLine();
+            tab(width < 400 ? "Tree" : "Hierarchy", Panel::Hierarchy, buttonWidth);
         }
-        if (width >= 710)
+        if (width >= 825)
         {
             ImGui::SameLine(width - 175);
             ImGui::TextDisabled("%d x %d   %.0f FPS", Engine::resX, Engine::resY, io.Framerate);
@@ -287,16 +290,23 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
 
     const float available = io.DisplaySize.y - barHeight - 16;
     if (hideHud || (!photo && active == Panel::None) || available < 32 || width < 48) return action;
+    const bool tree = !photo && active == Panel::Hierarchy;
+    if (!tree && hierarchy) hierarchy->CancelDrag();
     const bool lua = active == Panel::Lua;
     const bool particles = active == Panel::Particles;
-    const char* name = photo ? "##PhotoMode" : particles ? "##Emitter" : lua ? "##Lua" : "##Settings";
-    const float height = photo ? 340.f : particles ? 456.f : lua ? 400.f : 316.f;
+    const char* name = tree ? "##Hierarchy" : photo ? "##PhotoMode" : particles ? "##Emitter" : lua ? "##Lua" : "##Settings";
+    const float height = tree ? 580.f : photo ? 340.f : particles ? 456.f : lua ? 400.f : 316.f;
     ImGui::SetNextWindowPos(ImVec2(8, barHeight + 8));
-    ImGui::SetNextWindowSize(ImVec2((std::min)(320.f, width - 16),
+    ImGui::SetNextWindowSize(ImVec2((std::min)(tree ? 386.f : 320.f, width - 16),
         (std::min)(available, height)));
     if (ImGui::Begin(name, nullptr, fixed))
     {
         if (photo) photoPanel();
+        else if (tree)
+        {
+            if (hierarchy) hierarchy->Draw();
+            else ImGui::TextDisabled("Scene unavailable");
+        }
         else if (particles) ParticlePanel();
         else if (!lua) settingsPanel();
         else if (scripts) action = luaPanel(*scripts);
@@ -306,12 +316,12 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
     return action;
 }
 
-ScriptingSystem::Command GuiDrawer::Draw(const ScriptingSystem* scripts, const InputSnapshot& input)
+ScriptingSystem::Command GuiDrawer::Draw(const ScriptingSystem* scripts, const InputSnapshot& input, HierarchyPanel* hierarchy)
 {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
-    const auto action = BuildHud(scripts, input);
+    const auto action = BuildHud(scripts, input, hierarchy);
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     return action;

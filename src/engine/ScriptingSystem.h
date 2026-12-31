@@ -14,7 +14,7 @@ public:
     struct Entity
     {
         glm::vec3 position{0}, rotation{0}, scale{1}, color{1};
-        bool visible = true;
+        bool visible = true, alive = true;
     };
     struct Frame
     {
@@ -54,6 +54,7 @@ public:
     std::string InstanceName(size_t index) const;
     const std::string& LastError() const { return lastError; }
     bool Update(Frame& frame);
+    void Detach(const std::string& kind, int index, Frame& frame);
     bool End(Frame& frame);
     const std::string& Error() const { return error; }
 

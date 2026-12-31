@@ -31,7 +31,7 @@ class Model
 		glm::vec3 rotation{0};
 		glm::vec3 scale;
 		glm::vec3 color;
-        bool visible = true, ancestorsVisible = true;
+        bool alive = true, visible = true, ancestorsVisible = true;
         std::optional<glm::vec3> markerTint;
         glm::mat4 parentWorld{1};
         glm::mat4 TransformMatrix() const;

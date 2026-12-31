@@ -1,0 +1,153 @@
+static void sceneEdits()
+{
+    writeFile("graph.xml", R"(<scene version="2">
+      <gameObject id="rig"><transform><position x="3" y="2" z="1"/>
+        <rotation x="25" y="30" z="10"/><scale x="-2" y="2" z="2"/></transform>
+        <children><gameObject id="arm" name="Twin">
+          <transform><position x="1" y="2" z="3"/><rotation x="35" y="0" z="20"/></transform>
+          <components><script path="arm.lua"/></components>
+          <children><gameObject id="lamp"><components><light/><script path="lamp.lua"/></components></gameObject></children>
+        </gameObject></children>
+      </gameObject>
+      <gameObject id="next" name="Twin"><transform><rotation x="0" y="90" z="0"/></transform>
+        <components><script path="other.lua"/></components></gameObject>
+      <gameObject id="zero"><transform><scale x="0" y="1" z="1"/></transform></gameObject>
+      <gameObject id="stretch"><transform><scale x="3" y="1" z="1"/></transform></gameObject>
+    </scene>)");
+    XmlParser graph;
+    CHECK(graph.Init("graph.xml", 0));
+    std::vector<Model> lights, objects;
+    graph.CreateModels(lights, objects);
+    ScriptingSystem scripts;
+    ScriptingSystem::Frame frame;
+    frame.groups.resize(graph.groups.size());
+    frame.lights.resize(lights.size());
+    writeFile("scripts.txt", "");
+    writeFile("lamp.lua", "function Update() end function End() engine.setCamera(1,0,0) end");
+    writeFile("arm.lua", "function Update() end function End() local x=engine.camera() engine.setCamera(x+2,0,0) end");
+    writeFile("other.lua", R"(function Update()
+        assert(self.id == 'next' and self.index == 3)
+        assert(not engine.exists('group',2) and engine.exists('group',3))
+        engine.set(self.kind,self.index,'visible',false)
+    end)");
+    CHECK(scripts.Reload("scripts.txt", frame, graph.attachments));
+    std::string error;
+    using Kind = SceneEdit::Kind;
+    auto edit = [&](Kind kind, std::string id, std::string parent = "", bool visible = true) {
+        return graph.Apply({kind, graph.generation, id, parent, visible}, lights, objects, scripts, frame, error);
+    };
+    auto same = [](glm::mat4 a, glm::mat4 b) {
+        for (int i = 0; i < 4; ++i) CHECK(glm::length(a[i] - b[i]) < 1e-4f);
+    };
+    const auto arm = graph.Find("arm")->world;
+    const auto lamp = graph.Find("lamp")->world;
+    for (auto target : {"arm", "lamp", "zero", "stretch", "missing"})
+    {
+        CHECK(!edit(Kind::Move, "arm", target) && !error.empty());
+        CHECK(graph.Find("arm")->parent == 0);
+        same(arm, graph.Find("arm")->world);
+    }
+    CHECK(edit(Kind::Move, "arm", "next"));
+    CHECK(graph.Find("rig")->children.empty() && graph.Find("next")->children.size() == 1);
+    same(arm, graph.Find("arm")->world);
+    same(lamp, graph.Find("lamp")->world);
+    graph.groups[2].position.x += 5;
+    graph.Sync(lights, objects);
+    CHECK(std::abs(lights.front().position.x - lamp[3].x - 5) < 1e-4f);
+    const auto moved = graph.Find("lamp")->world;
+    CHECK(edit(Kind::Move, "arm"));
+    CHECK(!graph.Find("arm")->parent && graph.nodes.back().id == "lamp");
+    graph.groups[2].position.x += 2;
+    graph.Sync(lights, objects);
+    same(moved, graph.Find("lamp")->world);
+    CHECK(edit(Kind::Visibility, "lamp", "", false));
+    CHECK(edit(Kind::Visibility, "arm", "", false));
+    CHECK(edit(Kind::Visibility, "arm"));
+    CHECK(!graph.Find("lamp")->effectiveVisible);
+    CHECK(edit(Kind::Delete, "arm"));
+    CHECK(!graph.Find("lamp") && !graph.Find("arm") && !lights[0].alive);
+    CHECK(!edit(Kind::Delete, "arm") && !edit(Kind::Delete, ""));
+    CHECK(scripts.Count() == 1 && graph.attachments.size() == 1 && frame.camera.x == 3);
+    CHECK(scripts.Update(frame) && !frame.groups[2].visible);
+    CHECK(!scripts.Load("arm.lua", frame, "group", 2));
+    CHECK(scripts.Reload("scripts.txt", frame, graph.attachments) && scripts.Update(frame));
+    CHECK(scripts.End(frame));
+    const auto previous = graph.generation;
+    CHECK(graph.Init("graph.xml", 0));
+    lights.clear();
+    graph.CreateModels(lights, objects);
+    CHECK(!graph.Apply({Kind::Delete, previous, "arm", {}}, lights, objects, scripts, frame, error));
+    CHECK(graph.Find("arm") && lights[0].alive);
+}
+
+void RegressionAccess::hierarchyHud()
+{
+    GuiDrawer::Init();
+    GuiDrawer::Draw();
+    writeFile("tree.xml", R"(<scene version="2"><gameObject id="a" name="Same"><children>
+        <gameObject id="b" name="Same"><components><light/></components></gameObject>
+        </children></gameObject><gameObject id="c" name="Same"/></scene>)");
+    XmlParser scene;
+    CHECK(scene.Init("tree.xml", 0));
+    HierarchyPanel panel(scene);
+    auto frame = [&](float x, float y, bool down, const InputSnapshot& input = InputSnapshot{}) {
+        auto& io = ImGui::GetIO();
+        io.DisplaySize = {800,600};
+        io.MousePos = {x,y};
+        io.MouseDown[0] = down;
+        io.DeltaTime = 1.f / 60;
+        ImGui::NewFrame();
+        GuiDrawer::BuildHud(nullptr, input, &panel);
+        ImGui::Render();
+    };
+    auto click = [&](float x, float y) {
+        frame(x,y,false);
+        frame(x,y,true);
+        frame(x,y,false);
+    };
+    frame(0,0,false);
+    click(560,18);
+    auto* window = ImGui::FindWindowByName("##Hierarchy");
+    CHECK(window && window->Active && window->Pos.y > 38 && (window->Flags & ImGuiWindowFlags_NoMove));
+    click(145,161);
+    CHECK(panel.selection == "b");
+    click(75,134);
+    CHECK(panel.pending && panel.pending->id == "a" && !panel.pending->visible);
+    panel.pending.reset();
+    click(48,134);
+    CHECK(panel.collapsed.count("a"));
+    click(560,18);
+    CHECK(!window->Active);
+    click(560,18);
+    CHECK(panel.selection == "b" && panel.collapsed.count("a"));
+    click(450,18);
+    CHECK(GuiDrawer::PhotoMode() && !window->Active);
+    InputSnapshot input;
+    input.edges.push_back({"toggleHud",true});
+    frame(0,0,false,input);
+    CHECK(!window->Active);
+    input.edges = {{"exitPhoto",true}};
+    frame(0,0,false,input);
+    CHECK(window->Active && panel.selection == "b");
+    click(48,134);
+    frame(145,161,false);
+    frame(145,161,true);
+    frame(145,93,true);
+    CHECK(panel.Dragging() && ImGui::GetIO().WantCaptureMouse);
+    frame(145,93,false);
+    CHECK(panel.pending && panel.pending->id == "b" && panel.pending->parent.empty());
+    panel.pending.reset();
+    click(48,134);
+    click(353,134);
+    frame(0,0,false);
+    auto* modal = ImGui::FindWindowByName("Delete branch?");
+    CHECK(modal && modal->Active && panel.deleting == "a");
+    click(modal->Pos.x+50, modal->Pos.y+modal->Size.y-24);
+    CHECK(panel.deleting.empty() && !panel.pending);
+    frame(0,0,false);
+    click(353,134);
+    frame(0,0,false);
+    click(modal->Pos.x+185, modal->Pos.y+modal->Size.y-24);
+    CHECK(panel.pending && panel.pending->kind == SceneEdit::Kind::Delete && panel.pending->id == "a");
+    GuiDrawer::End();
+}

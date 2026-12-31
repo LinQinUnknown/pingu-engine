@@ -1,4 +1,5 @@
 #include "World.h"
+#include <algorithm>
 
 #include "LuaApi.h"
 #include "WindowSystem.h"
@@ -44,6 +45,9 @@ void World::CaptureFrame()
     capture(modelObjects, frame.models);
     capture(modelLights, frame.lights);
     capture(parser.groups, frame.groups);
+    for (size_t i = 0; i < modelObjects.size(); ++i) frame.models[i].alive = modelObjects[i].alive;
+    for (size_t i = 0; i < modelLights.size(); ++i) frame.lights[i].alive = modelLights[i].alive;
+    for (size_t i = 0; i < parser.groups.size(); ++i) frame.groups[i].alive = parser.groups[i].alive;
 }
 
 void World::ApplyFrame()
@@ -159,12 +163,12 @@ void World::End()
 
 	for (Model& modelLight : modelLights)
 	{
-		modelLight.DeleteBuffers(); // Delete buffers
+		if (modelLight.alive) modelLight.DeleteBuffers(); // Delete buffers
 		modelLight.DeleteTextures(); // Delete textures
 	}
 	for (Model& modelObject : modelObjects)
 	{
-		modelObject.DeleteBuffers(); // Delete buffers
+		if (modelObject.alive) modelObject.DeleteBuffers(); // Delete buffers
 		modelObject.DeleteTextures(); // Delete textures
 	}
 
@@ -177,7 +181,7 @@ void World::BeforeUpdate()
 {
     const auto& io = ImGui::GetIO();
     input = std::make_shared<InputSnapshot>(
-        WindowSystem::Poll(io.WantCaptureKeyboard, io.WantCaptureMouse, GuiDrawer::PhotoMode()));
+        WindowSystem::Poll(io.WantCaptureKeyboard, io.WantCaptureMouse || hierarchy.Dragging(), GuiDrawer::PhotoMode()));
     Engine::RefreshViewport();
     GuiDrawer::ClearScene();
     ViewCamera().TreatInputs(*input, Engine::deltaTime);
@@ -245,11 +249,12 @@ void World::Update()
 	// RENDER NORMAL OBJECTS SECTION
 	objectShader.Use(); // Use object's shader
 	// Send material data to object's shaders
-	if (modelLights.empty())
+	const auto light = std::find_if(modelLights.begin(), modelLights.end(), [](const Model& m) { return m.alive; });
+	if (light == modelLights.end())
 		objectShader.InitMaterial(eye.position + glm::vec3(0, 1, 0), glm::vec3(1), eye.position,
 			frame.ambient, glm::vec3(0), glm::vec3(0), frame.shininess);
 	else
-		objectShader.InitMaterial(modelLights.front().position, modelLights.front().color, eye.position,
+		objectShader.InitMaterial(light->position, light->color, eye.position,
 			frame.ambient, frame.diffuse, frame.specular, frame.shininess);
 	objectShader.InitMatrices(view, projection); // Send view and projection matrix to object's shaders
 
@@ -271,7 +276,13 @@ void World::Update()
 	particleSystem.DrawParticle(objectShader.id, origin);
 
 	// Draw GUI
-	command = GuiDrawer::Draw(&scripts, *input);
+	command = GuiDrawer::Draw(&scripts, *input, &hierarchy);
+    if (hierarchy.pending)
+    {
+        CaptureFrame();
+        parser.Apply(*hierarchy.pending, modelLights, modelObjects, scripts, frame, hierarchy.error);
+        hierarchy.pending.reset();
+    }
 }
 
 void World::AfterUpdate()

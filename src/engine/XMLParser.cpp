@@ -140,6 +140,7 @@ bool XmlParser::Init(const char* path, GLuint first)
         attachments = std::move(reader.attachments);
         groups.clear();
         firstTextureID = first;
+        ++generation;
         return true;
     }
     catch (const std::exception& e)
