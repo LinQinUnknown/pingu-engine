@@ -65,5 +65,5 @@ The lua_hud case simulates toolbar clicks, start, pause, one update, failed relo
 resume, successful reload and stop. A failed reload must preserve script state and
 keep the error visible across subsequent frames.
 
-photo_mode drives the toolbar and F10, verifies camera isolation, frozen game time,
+photo_mode drives the toolbar, F10 and Escape with the HUD hidden, verifies camera isolation, frozen game time,
 Lua, collisions and particle state, then checks the first live simulation tick.

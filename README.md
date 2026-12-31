@@ -33,7 +33,8 @@ A real-time 3D graphics engine built from scratch in C++ and OpenGL 3.3 Core, de
 
 Click **Photo Mode** to freeze world time, Lua callbacks, particle emission and aging,
 demo movement and collision response. Hold the right mouse button and use the normal
-camera controls to compose a shot. F10 hides or restores the HUD. Use your platform's
+camera controls to compose a shot. The fixed panel lists WASD, Q/E and Left Shift.
+F10 toggles both the panel and toolbar. Esc also works with the HUD hidden and restores the previous panel. Use your platform's
 screenshot shortcut. Esc or Exit Photo restores the gameplay camera. F5 is ignored
 while frozen. The previous Lua pause state is preserved.
 

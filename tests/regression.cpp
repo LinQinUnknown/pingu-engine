@@ -369,12 +369,13 @@ void RegressionAccess::photoMode()
 {
     GuiDrawer::Init(window);
     GuiDrawer::Draw();
-    auto ui = [](float x, bool down, bool f10 = false) {
+    auto ui = [](float x, bool down, bool f10 = false, bool escape = false) {
         auto& io = ImGui::GetIO();
         io.DisplaySize = ImVec2(800, 600);
         io.MousePos = ImVec2(x, 18);
         io.MouseDown[0] = down;
         io.KeysDown[GLFW_KEY_F10] = f10;
+        io.KeysDown[GLFW_KEY_ESCAPE] = escape;
         io.DeltaTime = 1.f / 60;
         ImGui::NewFrame();
         hud();
@@ -407,6 +408,9 @@ void RegressionAccess::photoMode()
     ui(0, false);
     click(450);
     CHECK(GuiDrawer::PhotoMode());
+    const auto* panel = ImGui::FindWindowByName("##PhotoMode");
+    CHECK(panel && panel->Active && (panel->Flags & ImGuiWindowFlags_NoMove));
+    CHECK(!ImGui::FindWindowByName("##Emitter")->Active);
     w.ResolveCollisions();
     CHECK(w.meshObjects[0].position == glm::vec3(0));
     auto& photo = w.ViewCamera();
@@ -425,9 +429,19 @@ void RegressionAccess::photoMode()
     CHECK(pool(w.particleSystem).front().position == particle.position);
     click(160);
     ui(0, false);
-    CHECK(!ImGui::FindWindowByName("##PinguBar")->Active);
+    CHECK(!panel->Active && !ImGui::FindWindowByName("##PinguBar")->Active);
     ui(0, false, true);
+    CHECK(panel->Active && ImGui::FindWindowByName("##PinguBar")->Active);
+    ui(0, false);
+    ui(0, false, true);
+    CHECK(!panel->Active && !ImGui::FindWindowByName("##PinguBar")->Active);
+    ui(0, false, false, true);
+    CHECK(!GuiDrawer::PhotoMode() && !panel->Active);
     CHECK(ImGui::FindWindowByName("##PinguBar")->Active);
+    CHECK(ImGui::FindWindowByName("##Emitter")->Active);
+    CHECK(w.ViewCamera().position.x == 0.125f);
+    click(450);
+    CHECK(GuiDrawer::PhotoMode() && panel->Active);
     click(60);
     CHECK(!GuiDrawer::PhotoMode() && w.ViewCamera().position.x == 0.125f);
     Engine::deltaTime = 0.125;

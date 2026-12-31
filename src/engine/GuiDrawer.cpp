@@ -79,6 +79,27 @@ namespace
 
     using Command = ScriptingSystem::Command;
 
+    void shortcut(const char* key, const char* description)
+    {
+        ImGui::TextColored(accent, "%s", key);
+        if (ImGui::GetWindowWidth() >= 230) ImGui::SameLine(105);
+        ImGui::TextWrapped("%s", description);
+    }
+
+    void photoPanel()
+    {
+        ImGui::TextUnformatted("Photo Mode");
+        section("SHORTCUTS");
+        shortcut("F10", "Hide or show the HUD");
+        shortcut("Esc", "Exit and restore HUD");
+        section("FREE CAMERA");
+        ImGui::TextWrapped("Hold the right mouse button to look around and use these controls.");
+        shortcut("W A S D", "Move");
+        shortcut("Q / E", "Descend / ascend");
+        shortcut("Left Shift", "Move faster");
+        // Future photo adjustments belong below the camera controls.
+    }
+
     Command luaPanel(const ScriptingSystem& scripts)
     {
         Command action = Command::Idle;
@@ -100,6 +121,8 @@ namespace
         if (paused && ImGui::Button("Step one update", ImVec2(-1, 26)))
             action = Command::Step;
 
+        section("SHORTCUTS");
+        shortcut("F5", running ? "Reload scripts and reset Lua locals" : "Load scripts from disk");
         if (!scripts.LastError().empty())
         {
             ImGui::TextColored(ImVec4(1, 0.56f, 0.4f, 1), "LAST ERROR");
@@ -249,7 +272,7 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts)
             if (width >= 500)
             {
                 ImGui::SameLine();
-                ImGui::TextColored(accent, "PAUSED   |   RMB + WASD   |   Esc");
+                ImGui::TextColored(accent, "WORLD PAUSED");
             }
         }
         else
@@ -280,15 +303,18 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts)
     ImGui::PopStyleVar(2);
 
     const float available = io.DisplaySize.y - barHeight - 16;
-    if (photo || active == Panel::None || available < 32 || width < 48) return action;
+    if (hideHud || (!photo && active == Panel::None) || available < 32 || width < 48) return action;
     const bool lua = active == Panel::Lua;
     const bool particles = active == Panel::Particles;
+    const char* name = photo ? "##PhotoMode" : particles ? "##Emitter" : lua ? "##Lua" : "##Settings";
+    const float height = photo ? 340.f : particles ? 456.f : lua ? 400.f : 316.f;
     ImGui::SetNextWindowPos(ImVec2(8, barHeight + 8));
     ImGui::SetNextWindowSize(ImVec2((std::min)(320.f, width - 16),
-        (std::min)(available, particles ? 456.f : lua ? 352.f : 316.f)));
-    if (ImGui::Begin(particles ? "##Emitter" : lua ? "##Lua" : "##Settings", nullptr, fixed))
+        (std::min)(available, height)));
+    if (ImGui::Begin(name, nullptr, fixed))
     {
-        if (particles) ParticlePanel();
+        if (photo) photoPanel();
+        else if (particles) ParticlePanel();
         else if (!lua) settingsPanel();
         else if (scripts) action = luaPanel(*scripts);
         else ImGui::TextDisabled("Lua unavailable");
