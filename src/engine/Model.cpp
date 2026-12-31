@@ -108,12 +108,6 @@ glm::mat4 Model::TransformMatrix() const
     return matrix;
 }
 
-glm::vec3 Model::WorldScale() const
-{
-    const auto m = TransformMatrix();
-    return {glm::length(glm::vec3(m[0])), glm::length(glm::vec3(m[1])), glm::length(glm::vec3(m[2]))};
-}
-
 // Render meshes. Use with import method without texture parameters
 void Model::Draw(GLuint shaderID, const Culler* frustum)
 {

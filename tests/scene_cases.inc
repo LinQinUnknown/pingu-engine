@@ -203,6 +203,34 @@ static void materials()
     s.Delete();
 }
 
+static void ambientScene()
+{
+    for (const auto* source : {"src/shaders", "resources/textures"})
+    {
+        fs::create_directories(source);
+        fs::copy(root / source, source, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    }
+    fs::create_directories("src/xml");
+    fs::create_directories("src/scripts");
+    writeFile("src/scripts/scripts.txt", "");
+    writeFile("src/xml/scene.xml", "<scene version='2'/>");
+    World world;
+    CHECK(world.Init());
+    CHECK(world.modelLights.empty() && world.modelObjects.empty());
+    RegressionAccess::frame(world);
+    const auto program = RegressionAccess::program(world);
+    for (const char* name : {"material.diffuse", "material.specular"})
+    {
+        const auto location = glGetUniformLocation(program, name);
+        CHECK(location >= 0);
+        glm::vec3 value;
+        glGetUniformfv(program, location, glm::value_ptr(value));
+        CHECK(value == glm::vec3(0));
+    }
+    world.End();
+    CHECK(glGetError() == GL_NO_ERROR);
+}
+
 static void demoScene()
 {
     // Do not write imgui.ini or fixtures to the checkout.

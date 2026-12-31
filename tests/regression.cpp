@@ -222,12 +222,13 @@ static void xml()
         assert((self.kind == "group" and self.id == "rig") or
                (self.kind == "light" and self.id == "second"))
         engine.set(self.kind, self.index, "visible", false)
-    end)");
+    end
+    function Update(dt) end)");
     ScriptingSystem scripts;
     ScriptingSystem::Frame frame;
     frame.groups.resize(1);
     frame.lights.resize(2);
-    CHECK(scripts.Reload("scripts.txt", frame, parser.attachments));
+    if (!scripts.Reload("scripts.txt", frame, parser.attachments)) throw std::runtime_error(scripts.Error());
     CHECK(!frame.groups[0].visible && frame.lights[0].visible && !frame.lights[1].visible);
     CHECK(scripts.End(frame));
 }
@@ -672,7 +673,7 @@ int main(int argc, char** argv)
         {"hierarchy", hierarchy, true}, {"siblings", siblingIsolation, true},
         {"parent_transform", parentTransform, true}, {"transforms", transforms, true},
         {"collision_render", collisionRender, true}, {"materials", materials, true},
-        {"demo_scene", demoScene, true}, {"mesh_materials", meshMaterials, true}
+        {"ambient_scene", ambientScene, true}, {"demo_scene", demoScene, true}, {"mesh_materials", meshMaterials, true}
     };
     for (const auto& test : cases)
     {

@@ -196,6 +196,13 @@ void XmlParser::Sync(std::vector<Model>& lights, std::vector<Model>& objects)
         node.world = basis * Mesh::Transform(node.local.position, model.rotation, model.scale);
         model.position = glm::vec3(node.world[3]);
         model.parentWorld = basis;
+        // Compute inherited stretch once per pose, outside the collision pair loops.
+        if (parent)
+        {
+            const auto axes = basis * Mesh::Transform(glm::vec3(0), model.rotation, glm::vec3(1));
+            for (int i = 0; i < 3; ++i) model.inheritedStretch[i] = glm::length(glm::vec3(axes[i]));
+        }
+        else model.inheritedStretch = glm::vec3(1);
         model.ancestorsVisible = !parent || parent->effectiveVisible;
         node.visible = model.visible;
         node.effectiveVisible = model.visible && model.ancestorsVisible;

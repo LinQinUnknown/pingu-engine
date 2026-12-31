@@ -35,7 +35,8 @@ class Model
         std::optional<glm::vec3> markerTint;
         glm::mat4 parentWorld{1};
         glm::mat4 TransformMatrix() const;
-        glm::vec3 WorldScale() const;
+        glm::vec3 inheritedStretch{1};
+        glm::vec3 WorldScale() const { return inheritedStretch * glm::abs(scale); }
 
 		GLuint nextTextureID;
 	private:
