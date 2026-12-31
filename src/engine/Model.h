@@ -12,16 +12,19 @@
 #include "Mesh.h"
 #include "Texture.h"
 
+class Culler;
+
 class Model
 {
 	friend struct RegressionAccess;
+    friend class Culler;
 	public:
 		void Import(Model& parent, std::string modelPath, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);
 		void Import(Model& parent, std::string modelPath, std::string texturesDirPath, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);
 		void DeleteBuffers();
 		void CreateTextures(GLuint firstTextureID);
 		void DeleteTextures();
-		void Draw(GLuint shaderID);
+		void Draw(GLuint shaderID, const Culler* frustum = nullptr);
 
 		glm::vec3 position;
 		glm::vec3 rotation;

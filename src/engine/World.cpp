@@ -155,6 +155,8 @@ void World::Update(GLFWwindow* window)
 
 	camera.UpdateMatrices(view, projection); // Compute view and projection matrices
 
+	const Culler frustum(projection * view);
+
 	// RENDER LIGHT SOURCES SECTION
 	lightShader.Use(); // Use light source's shaders
 	lightShader.InitMatrices(view, projection); // Send view and projection matrix to light source's shaders
@@ -162,10 +164,7 @@ void World::Update(GLFWwindow* window)
 	// Draw all lights of type MODEL from the XML
 	for (Model& modelLight : modelLights)
 	{
-			modelLight.Draw(lightShader.id);
-		/*if (Culler::ModelInFrustum(camera, modelLight))
-		{
-		}*/
+		modelLight.Draw(lightShader.id, &frustum);
 	}
 
 	// RENDER NORMAL OBJECTS SECTION
@@ -178,19 +177,15 @@ void World::Update(GLFWwindow* window)
 	// Draw all objects of type MESH from the local buffers
 	for (Mesh& meshObject : meshObjects)
 	{
-			meshObject.Draw(objectShader.id);
-		/*if (Culler::MeshInFrustum(camera, meshObject))
-		{
-		}*/
+		const auto transform = Mesh::Transform(meshObject.position, meshObject.rotation, meshObject.scale);
+		if (frustum.Visible(meshObject, transform))
+			meshObject.Draw(objectShader.id, transform, meshObject.color);
 	}
 
 	// Draw all objects of type MODEL from the XML
 	for (Model& modelObject : modelObjects)
 	{
-			modelObject.Draw(objectShader.id);
-		/*if (Culler::ModelInFrustum(camera, modelObject))
-		{
-		}*/
+		modelObject.Draw(objectShader.id, &frustum);
 	}
 
 	// Draw all objects of type MESH from the local buffers created in the particle system

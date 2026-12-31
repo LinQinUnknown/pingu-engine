@@ -4,6 +4,7 @@ void Mesh::CreateBuffers(std::vector<VertexStruct> vertices, std::vector<GLuint>
     Mesh& parent, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color)
 {
     this->vertices = vertices;
+    UpdateBounds();
     this->indices = indices;
 
     this->position = position + parent.position;
@@ -30,6 +31,7 @@ void Mesh::CreateBuffers(std::vector<VertexStruct> vertices, std::vector<GLuint>
     Mesh& parent, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color)
 {
     this->vertices = vertices;
+    UpdateBounds();
     this->indices = indices;
     this->textures = textures;
 
@@ -56,6 +58,7 @@ void Mesh::CreateBuffers(std::vector<VertexStruct> vertices, std::vector<GLuint>
 void Mesh::CreateBuffers(std::vector<VertexStruct> vertices, std::vector<GLuint> indices)
 {
     this->vertices = vertices;
+    UpdateBounds();
     this->indices = indices;
 
     // Create buffers
@@ -76,6 +79,7 @@ void Mesh::CreateBuffers(std::vector<VertexStruct> vertices, std::vector<GLuint>
 void Mesh::CreateBuffers(std::vector<VertexStruct> vertices, std::vector<GLuint> indices, std::vector<TextureStruct> textures)
 {
     this->vertices = vertices;
+    UpdateBounds();
     this->indices = indices;
     this->textures = textures;
 
@@ -173,47 +177,43 @@ void Mesh::DeleteTextures()
     }
 }
 
-// Use this to render a mesh
-void Mesh::Draw(GLuint shaderID)
+// Match the uploaded geometry, including meshes whose origin lies outside the box.
+void Mesh::UpdateBounds()
 {
-    // Create model matrix and calculate object's global position, rotation and scale
-    glm::mat4 model = glm::translate(glm::mat4(1.0f), position) *
+    hasBounds = !vertices.empty();
+    if (!hasBounds) return;
+    boundsMin = boundsMax = vertices.front().coords;
+    for (const auto& vertex : vertices)
+    {
+        boundsMin = glm::min(boundsMin, vertex.coords);
+        boundsMax = glm::max(boundsMax, vertex.coords);
+    }
+}
+
+glm::mat4 Mesh::Transform(glm::vec3 position, glm::vec3 rotation, glm::vec3 scale)
+{
+    return glm::translate(glm::mat4(1.0f), position) *
         glm::rotate(glm::mat4(1.0f), glm::radians(rotation.x), glm::vec3(1.0f, 0.0f, 0.0f)) *
         glm::rotate(glm::mat4(1.0f), glm::radians(rotation.y), glm::vec3(0.0f, 1.0f, 0.0f)) *
         glm::rotate(glm::mat4(1.0f), glm::radians(rotation.z), glm::vec3(0.0f, 0.0f, 1.0f)) *
         glm::scale(glm::mat4(1.0f), scale);
+}
 
-    Utils::Send1i_Uniform(shaderID, "hasTexture", hasTexture);
-    Utils::SendMatrix4x4_Uniform(shaderID, "model", model); // Send view matrix as uniform to the GPU
-    Utils::Send3f_Uniform(shaderID, "objColor", glm::vec3(color.r, color.g, color.b)); // Send color as uniform to the GPU
-
-    // Draw mesh
-    vao.Bind();
-    for (GLuint i = 0; i < textures.size(); i++)
-    {
-        texture.Bind(textureDimension, i + firstTextureID); // Bind proper texture to the GPU
-    }
-    glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
-    vao.Unbind();
-    for (GLuint i = 0; i < textures.size(); i++)
-    {
-        texture.Unbind(); // Unbind texture
-    }
-    glActiveTexture(GL_TEXTURE0); // Reset to default texture
+void Mesh::Draw(GLuint shaderID)
+{
+    Draw(shaderID, Transform(position, rotation, scale), color);
 }
 
 void Mesh::Draw(GLuint shaderID, Mesh& parent, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color)
 {
-    // Create model matrix and calculate object's global position, rotation and scale
-    glm::mat4 model = glm::translate(glm::mat4(1.0f), position + parent.position) *
-        glm::rotate(glm::mat4(1.0f), glm::radians(rotation.x + parent.rotation.x), glm::vec3(1.0f, 0.0f, 0.0f)) *
-        glm::rotate(glm::mat4(1.0f), glm::radians(rotation.y + parent.rotation.y), glm::vec3(0.0f, 1.0f, 0.0f)) *
-        glm::rotate(glm::mat4(1.0f), glm::radians(rotation.z + parent.rotation.z), glm::vec3(0.0f, 0.0f, 1.0f)) *
-        glm::scale(glm::mat4(1.0f), scale * parent.scale);
+    Draw(shaderID, Transform(position + parent.position, rotation + parent.rotation, scale * parent.scale), color);
+}
 
+void Mesh::Draw(GLuint shaderID, const glm::mat4& model, glm::vec3 tint)
+{
     Utils::Send1i_Uniform(shaderID, "hasTexture", hasTexture);
     Utils::SendMatrix4x4_Uniform(shaderID, "model", model); // Send view matrix as uniform to the GPU
-    Utils::Send3f_Uniform(shaderID, "objColor", glm::vec3(color.r, color.g, color.b)); // Send color as uniform to the GPU
+    Utils::Send3f_Uniform(shaderID, "objColor", tint); // Send color as uniform to the GPU
 
     // Draw mesh
     vao.Bind();

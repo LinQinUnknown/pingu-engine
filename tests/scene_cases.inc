@@ -163,8 +163,6 @@ static void collisionRender()
     CHECK(first.position == glm::vec3(-2, 0, 0));
     const auto actual = glm::vec3(drawnMatrix(first, shader)[3]);
     shader.Delete();
-    if (actual == glm::vec3(0))
-        throw KnownFailure{"#30 collision moved model to x=-2 but shader still receives x=0"};
     CHECK(actual == first.position);
 }
 
