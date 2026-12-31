@@ -1,0 +1,114 @@
+static void inputEdges()
+{
+    InputManager in;
+    in.Bind("jump", 'A');
+    in.Bind("jump", 'B');
+    in.Button('A', true);
+    in.Button('A', true); // Repeat
+    in.Button('B', true);
+    in.Button('A', false);
+    const auto first = in.Consume();
+    CHECK(first.Down("jump") && first.Pressed("jump") && !first.Released("jump"));
+    CHECK(first.edges.size() == 1);
+    const auto held = in.Consume();
+    CHECK(held.edges.empty() && held.Down("jump"));
+    in.Button('B', false);
+    in.Button('A', true);
+    in.Button('A', false);
+    const auto tap = in.Consume();
+    CHECK(tap.edges.size() == 3 && !tap.edges[0].down && tap.edges[1].down && !tap.edges[2].down);
+    CHECK(tap.Pressed("jump") && tap.Released("jump") && !tap.Down("jump"));
+    CHECK(first.Down("jump") && in.Consume().edges.empty());
+    in.Unbind("jump");
+    in.Button('A', true);
+    CHECK(!in.Consume().Down("jump"));
+}
+
+static void inputRouting()
+{
+    InputManager in;
+    in.Bind("look", InputManager::Mouse(1));
+    in.Bind("move", 'W');
+    in.Capture(true, true);
+    in.Button('W', true);
+    in.Button(InputManager::Mouse(1), true);
+    in.Scroll(1, 2);
+    in.Character(U'a');
+    auto blocked = in.Consume();
+    CHECK(blocked.keys.empty() && blocked.text.empty() && blocked.scrollY == 0);
+    in.Capture(false, false);
+    in.Button('W', true);
+    in.Button(InputManager::Mouse(1), true);
+    CHECK(in.Consume().Down("look"));
+    in.Focus(false);
+    const auto lost = in.Consume();
+    CHECK(!lost.focused && lost.keys.empty() && lost.Released("look") && lost.Released("move"));
+    in.Focus(true);
+    in.Cursor(100, 200);
+    in.Cursor(102, 197);
+    in.Scroll(1, 1);
+    in.Scroll(0, 2);
+    in.Connection(2, true);
+    in.Character(U'a');
+    const auto motion = in.Consume();
+    CHECK(motion.dx == 2 && motion.dy == -3 && motion.scrollY == 3);
+    CHECK(motion.connections.size() == 1 && motion.text == U"a");
+    in.ResetMotion();
+    in.Cursor(900, 600);
+    const auto next = in.Consume();
+    CHECK(next.x == 900 && next.dx == 0 && next.scrollY == 0 && next.text.empty());
+    in.Button('W', true);
+    in.ResetContext();
+    CHECK(!in.Consume().Down("move"));
+}
+
+static void inputReplay()
+{
+    auto replay = [](int rate) {
+        Camera c;
+        c.Init(800, 600, glm::vec3(0), 70, 0.1f, 20);
+        InputManager in;
+        in.Bind("look", InputManager::Mouse(1));
+        in.Bind("forward", 'W');
+        in.Button(InputManager::Mouse(1), true);
+        in.Cursor(0, 0);
+        for (int i = 1; i <= rate; ++i)
+        {
+            in.Cursor(i * 480.0 / rate, i * 120.0 / rate);
+            c.TreatInputs(in.Consume(), 1.0 / rate);
+        }
+        in.Button('W', true);
+        for (int i = 0; i < rate; ++i) c.TreatInputs(in.Consume(), 1.0 / rate);
+        CHECK(std::abs(glm::length(c.position) - 2.5f) < 0.001f);
+        CHECK(c.forward.x > 0.6f && c.forward.y < -0.1f);
+        return c.position;
+    };
+    CHECK(glm::length(replay(30) - replay(120)) < 0.001f);
+}
+
+static void inputCallbacks()
+{
+    GuiDrawer::Init();
+    auto& in = WindowSystem::Input();
+    in.Focus(true); // Hidden CI windows have no OS keyboard focus.
+    const auto key = glfwSetKeyCallback(window, nullptr);
+    CHECK(key);
+    glfwSetKeyCallback(window, key);
+    key(window, GLFW_KEY_F5, 0, GLFW_PRESS, 0);
+    key(window, GLFW_KEY_F5, 0, GLFW_REPEAT, 0);
+    CHECK(ImGui::GetIO().KeysDown[GLFW_KEY_F5]);
+    key(window, GLFW_KEY_F5, 0, GLFW_RELEASE, 0);
+    auto tap = in.Consume();
+    CHECK(tap.Pressed("reload") && tap.Released("reload") && tap.edges.size() == 2);
+    CHECK(!in.Consume().Pressed("reload") && !ImGui::GetIO().KeysDown[GLFW_KEY_F5]);
+    WindowSystem::Poll(false, false, true);
+    key(window, GLFW_KEY_F5, 0, GLFW_PRESS, 0);
+    const auto resumed = WindowSystem::Poll(false, false, false);
+    CHECK(!resumed.Down("reload") && !resumed.Pressed("reload"));
+    key(window, GLFW_KEY_F5, 0, GLFW_RELEASE, 0);
+    const auto size = WindowSystem::Size();
+    CHECK(size.width > 0 && size.pixelsX > 0 && size.scaleX > 0);
+    WindowSystem::RequestClose();
+    CHECK(WindowSystem::ShouldClose());
+    GuiDrawer::End();
+}

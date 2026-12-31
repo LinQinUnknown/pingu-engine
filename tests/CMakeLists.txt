@@ -20,7 +20,8 @@ function(regression name label)
 endfunction()
 
 foreach(test IN ITEMS collisions camera geometry particles files xml lua image world scene_assets
-                      frustum_planes camera_turn unequal_radii particle_motion lua_recovery lua_bindings lua_validation lua_gameplay lua_reload bounds_planes bounds_camera)
+                      frustum_planes camera_turn unequal_radii particle_motion lua_recovery lua_bindings lua_validation lua_gameplay lua_reload bounds_planes bounds_camera
+                      input_edges input_routing input_replay)
     regression(${test} cpu)
 endforeach()
 # Exercise the staged script using the same relative path as World.
@@ -30,7 +31,7 @@ if(PINGU_GL_TESTS)
     foreach(test IN ITEMS buffers shaders lighting model texture particle_gpu gui fixed_hud lua_hud photo_mode
                           hierarchy siblings parent_transform transforms collision_render materials demo_scene mesh_materials
                           context_restart idle_input frame_clock import_recovery
-                          texture_rows light_pixels particle_interpolation culled_draw)
+                          texture_rows light_pixels particle_interpolation culled_draw input_callbacks)
         regression(${test} gl)
     endforeach()
     set_tests_properties(siblings parent_transform demo_scene mesh_materials PROPERTIES SKIP_RETURN_CODE 77)

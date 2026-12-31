@@ -211,13 +211,14 @@ static void demoScene()
         R"(function Update(dt)
             engine.setCamera(0,0,0.5)
             assert(type(engine.keyDown(65)) == "boolean")
+            assert(engine.pressed("jump") and engine.released("jump") and not engine.down("jump"))
             engine.set("mesh",1,"rotation",0,45,0)
             engine.set("model",1,"visible",false)
             engine.set("light",1,"color",0.5,1,0.25)
             engine.material("ambient",0.125,0.25,0.5)
         end)");
     World world;
-    CHECK(world.Init(window));
+    CHECK(world.Init());
     CHECK(RegressionAccess::eye(world).z == 0.25f);
     const GLenum startup = glGetError();
     CHECK(startup == GL_NO_ERROR || startup == GL_INVALID_OPERATION);
@@ -239,7 +240,12 @@ static void demoScene()
                                    "resources/textures/scimitar/diffuse.jpg"));
     }
     glEnable(GL_DEPTH_TEST);
-    RegressionAccess::frame(world, window);
+    auto& input = WindowSystem::Input();
+    input.Focus(true);
+    input.Bind("jump", 'J');
+    input.Button('J', true);
+    input.Button('J', false);
+    RegressionAccess::frame(world);
     CHECK(RegressionAccess::eye(world).z == 0.5f);
     CHECK(RegressionAccess::cube(world).rotation.y == 45 && !world.modelObjects[0].visible);
     const auto program = RegressionAccess::program(world);

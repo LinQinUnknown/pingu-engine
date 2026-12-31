@@ -114,7 +114,7 @@ static void idleInput()
     Camera c;
     c.Init(64, 64, glm::vec3(3, 2, 1), 60, 0.1f, 20);
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
-    c.TreatInputs(window, 0.5);
+    c.TreatInputs(WindowSystem::Poll(false, false, false), 0.5);
     CHECK(glfwGetInputMode(window, GLFW_CURSOR) == GLFW_CURSOR_NORMAL);
     CHECK(c.position == glm::vec3(3, 2, 1));
     CHECK(c.forward == glm::vec3(0, 0, -1));
