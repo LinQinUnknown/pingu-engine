@@ -29,6 +29,14 @@ A real-time 3D graphics engine built from scratch in C++ and OpenGL 3.3 Core, de
 - **AABB collision detection** — bounding sphere intersection test (reuses frustum culling radius logic)
 - **Collision resolution** — automatic de-penetration pushes intersecting objects outside each other's bounding volumes
 
+### Photo Mode
+
+Click **Photo Mode** to freeze world time, Lua callbacks, particle emission and aging,
+demo movement and collision response. Hold the right mouse button and use the normal
+camera controls to compose a shot. F10 hides or restores the HUD. Use your platform's
+screenshot shortcut. Esc or Exit Photo restores the gameplay camera. F5 is ignored
+while frozen. The previous Lua pause state is preserved.
+
 ### Scripting
 
 World reads `src/scripts/scripts.txt` relative to the working directory. Launch from the

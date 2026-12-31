@@ -14,6 +14,7 @@ class GuiDrawer
 		static void End();
 		static ScriptingSystem::Command Draw(const ScriptingSystem* scripts = nullptr);
 		static void ClearScene();
+		static bool PhotoMode();
 
 		static ImVec4 particlePosition;
 		static ImVec4 particleColorBirth, particleColorDeath;

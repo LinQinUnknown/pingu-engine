@@ -6,6 +6,7 @@ namespace
 {
     enum class Panel { None, Particles, Settings, Lua };
     Panel active = Panel::Particles;
+    bool photo = false, hideHud = false;
     struct Settings
     {
         bool vsync = true;
@@ -169,10 +170,16 @@ void GuiDrawer::Init(GLFWwindow* window)
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init("#version 330 core");
     active = Panel::Particles;
+    photo = hideHud = false;
     windowed = WindowPlacement{};
     settings = Settings{};
     Engine::EnableVsync(settings.vsync);
     applySettings();
+}
+
+bool GuiDrawer::PhotoMode()
+{
+    return photo;
 }
 
 void GuiDrawer::ClearScene()
@@ -219,6 +226,10 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts)
     const float width = io.DisplaySize.x;
     if (width <= 0 || io.DisplaySize.y <= 0) return action;
 
+    if (photo && ImGui::IsKeyPressed(GLFW_KEY_F10, false)) hideHud = !hideHud;
+    if (photo && ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false)) photo = hideHud = false;
+    if (hideHud) return action;
+
     constexpr float barHeight = 38;
     ImGui::SetNextWindowPos(ImVec2(0, 0));
     ImGui::SetNextWindowSize(ImVec2(width, barHeight));
@@ -227,19 +238,39 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts)
     if (ImGui::Begin("##PinguBar", nullptr, fixed | ImGuiWindowFlags_NoScrollbar |
                      ImGuiWindowFlags_NoScrollWithMouse))
     {
-        if (width >= 410)
+        if (photo)
         {
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(accent, "PINGU");
-            ImGui::SameLine(70);
+            if (ImGui::Button("Exit Photo", ImVec2(104, 26))) photo = false;
+            if (width >= 238)
+            {
+                ImGui::SameLine();
+                if (ImGui::Button("Hide HUD  F10", ImVec2(108, 26))) hideHud = true;
+            }
+            if (width >= 500)
+            {
+                ImGui::SameLine();
+                ImGui::TextColored(accent, "PAUSED   |   RMB + WASD   |   Esc");
+            }
         }
-        const float buttonWidth = (std::min)(104.f, (std::max)(1.f, (width - 32) / 3));
-        tab("Particles", Panel::Particles, buttonWidth);
-        ImGui::SameLine();
-        tab("Settings", Panel::Settings, buttonWidth);
-        ImGui::SameLine();
-        tab("Lua", Panel::Lua, buttonWidth);
-        if (width >= 585)
+        else
+        {
+            if (width >= 535)
+            {
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(accent, "PINGU");
+                ImGui::SameLine(70);
+            }
+            const float buttonWidth = (std::min)(104.f, (std::max)(1.f, (width - 40) / 4));
+            tab("Particles", Panel::Particles, buttonWidth);
+            ImGui::SameLine();
+            tab("Settings", Panel::Settings, buttonWidth);
+            ImGui::SameLine();
+            tab("Lua", Panel::Lua, buttonWidth);
+            ImGui::SameLine();
+            if (ImGui::Button(width < 400 ? "Photo" : "Photo Mode", ImVec2(buttonWidth, 26)))
+                photo = true;
+        }
+        if (width >= 710)
         {
             ImGui::SameLine(width - 175);
             ImGui::TextDisabled("%d x %d   %.0f FPS", Engine::resX, Engine::resY, io.Framerate);
@@ -249,7 +280,7 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts)
     ImGui::PopStyleVar(2);
 
     const float available = io.DisplaySize.y - barHeight - 16;
-    if (active == Panel::None || available < 32 || width < 48) return action;
+    if (photo || active == Panel::None || available < 32 || width < 48) return action;
     const bool lua = active == Panel::Lua;
     const bool particles = active == Panel::Particles;
     ImGui::SetNextWindowPos(ImVec2(8, barHeight + 8));

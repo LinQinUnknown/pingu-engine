@@ -46,7 +46,7 @@ PINGU_STRICT=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -L gl 
 
 ## Runtime regressions
 
-21 CPU and 25 GL cases in total. The four known failures above remain isolated.
+21 CPU and 26 GL cases in total. The four known failures above remain isolated.
 The runtime cases add the following checks.
 
 * CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.
@@ -64,3 +64,6 @@ Use the top bar to switch panels or click the active button to hide it. Hold P t
 The lua_hud case simulates toolbar clicks, start, pause, one update, failed reload,
 resume, successful reload and stop. A failed reload must preserve script state and
 keep the error visible across subsequent frames.
+
+photo_mode drives the toolbar and F10, verifies camera isolation, frozen game time,
+Lua, collisions and particle state, then checks the first live simulation tick.

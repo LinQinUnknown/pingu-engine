@@ -20,7 +20,7 @@ void World::CaptureFrame()
 {
     frame.camera = camera.position;
     frame.delta = Engine::deltaTime;
-    frame.elapsed = Engine::elapsedTime;
+    frame.elapsed = gameTime;
     frame.width = Engine::resX;
     frame.height = Engine::resY;
     auto capture = [](const auto& source, auto& target) {
@@ -61,6 +61,8 @@ void World::ScriptControl(ScriptingSystem::Command action)
 
 bool World::Init(GLFWwindow* window)
 {
+	gameTime = 0;
+	frozen = false;
 	// Set origin
 	origin.position = glm::vec3(0.0f, 0.0f, 0.0f);
 	origin.rotation = glm::vec3(0.0f, 0.0f, 0.0f);
@@ -164,11 +166,30 @@ void World::BeforeUpdate(GLFWwindow* window)
 	GuiDrawer::ClearScene();
 
 	// Treat camera inputs (WASD - move on X/Z axis, LEFT CTRL/SPACE - move on Y axis, SHIFT - speed modifier)
-	camera.TreatInputs(window, Engine::deltaTime);
+	ViewCamera().TreatInputs(window, Engine::deltaTime);
 }
 
-void World::Update(GLFWwindow* window)
+Camera& World::ViewCamera()
 {
+    if (GuiDrawer::PhotoMode() && !frozen)
+    {
+        photoCamera.Init(Engine::resX, Engine::resY, camera.position, camera.fovY,
+                         camera.nearPlane, camera.farPlane);
+        photoCamera.forward = camera.forward;
+    }
+    frozen = GuiDrawer::PhotoMode();
+    return frozen ? photoCamera : camera;
+}
+
+void World::Simulate(GLFWwindow* window)
+{
+	if (frozen)
+	{
+		// Consume F5 transitions without queuing a reload for the first live frame.
+		reloadHeld = glfwGetKey(window, GLFW_KEY_F5) == GLFW_PRESS;
+		return;
+	}
+	gameTime += Engine::deltaTime;
 	CaptureFrame();
 	const bool reload = glfwGetKey(window, GLFW_KEY_F5) == GLFW_PRESS;
 	if (reload && !reloadHeld) command = ScriptingSystem::Command::Reload;
@@ -221,7 +242,13 @@ void World::Update(GLFWwindow* window)
 			GuiDrawer::particleSpeed, GuiDrawer::particleScaleBirth, GuiDrawer::particleScaleDeath, GuiDrawer::particleLifeTime);
 	particleSystem.UpdateParticleData(Engine::deltaTime); // Update particle data
 
-	camera.UpdateMatrices(view, projection); // Compute view and projection matrices
+}
+
+void World::Update(GLFWwindow* window)
+{
+	Simulate(window);
+	auto& eye = frozen ? photoCamera : camera;
+	eye.UpdateMatrices(view, projection);
 
 	const Culler frustum(projection * view);
 
@@ -238,7 +265,7 @@ void World::Update(GLFWwindow* window)
 	// RENDER NORMAL OBJECTS SECTION
 	objectShader.Use(); // Use object's shader
 	// Send material data to object's shaders
-	objectShader.InitMaterial(modelLights[0].position, modelLights[0].color, camera.position,
+	objectShader.InitMaterial(modelLights[0].position, modelLights[0].color, eye.position,
 		frame.ambient, frame.diffuse, frame.specular, frame.shininess);
 	objectShader.InitMatrices(view, projection); // Send view and projection matrix to object's shaders
 
@@ -275,6 +302,13 @@ void World::AfterUpdate(GLFWwindow* window)
 	glFlush(); // Empties buffers - improves performance
 }
 
+void World::ResolveCollisions()
+{
+    // The toolbar can toggle during rendering. Skip both transition edges.
+    if (!frozen && !GuiDrawer::PhotoMode())
+        CollisionManager::Uncollide(meshObjects, modelObjects);
+}
+
 void World::Run(GLFWwindow* window)
 {
 	Engine::previousTime = glfwGetTime();
@@ -286,7 +320,7 @@ void World::Run(GLFWwindow* window)
 		Update(window);
 		AfterUpdate(window);
 
-		CollisionManager::Uncollide(meshObjects, modelObjects);
+		ResolveCollisions();
 		Engine::CheckErrorCodes(); // Check for GLAD error codes
 	}
 }
