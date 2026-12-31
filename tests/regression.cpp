@@ -310,7 +310,8 @@ static void shaders()
     objectShader(s);
     const auto old = s.id;
     writeFile("bad", "#version 330 core\ninvalid syntax");
-    writeFile("mismatch", "#version 330 core\nin vec4 normal; out vec4 result; void main(){result=normal;}");
+    // Some drivers link mismatched varyings. Conflict with the active mat4 model in object.vert instead.
+    writeFile("mismatch", "#version 330 core\nuniform vec4 model; out vec4 result; void main(){result=model;}");
     CHECK(failure("bad", frag).find("Vertex compilation failed\n  File: bad\n") != std::string::npos);
     CHECK(failure(vert, "bad").find("Fragment compilation failed\n  File: bad\n") != std::string::npos);
     auto link = failure(vert, "mismatch");
