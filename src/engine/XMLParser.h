@@ -38,13 +38,22 @@ struct GameObject
     const char* Kind() const { return light ? "light" : renderer ? "model" : "group"; }
 };
 
+struct InspectorChanges
+{
+    std::optional<std::string> name;
+    std::optional<LocalTransform> transform;
+    std::optional<glm::vec3> lightColor, tint;
+    bool followLight = false;
+};
+
 struct SceneEdit
 {
-    enum class Kind { Visibility, Move, Delete };
+    enum class Kind { Visibility, Move, Delete, Inspect };
     Kind kind;
     size_t generation;
     std::string id, parent;
     bool visible = true;
+    InspectorChanges changes{};
 };
 
 class XmlParser

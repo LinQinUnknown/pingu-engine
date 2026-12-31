@@ -292,19 +292,22 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
     if (hideHud || (!photo && active == Panel::None) || available < 32 || width < 48) return action;
     const bool tree = !photo && active == Panel::Hierarchy;
     if (!tree && hierarchy) hierarchy->CancelDrag();
+    constexpr float inspectorWidth = 344.f;
+    constexpr float treeWidth = 386.f;
+    const bool stacked = width < treeWidth + inspectorWidth + 24.f;
     const bool lua = active == Panel::Lua;
     const bool particles = active == Panel::Particles;
     const char* name = tree ? "##Hierarchy" : photo ? "##PhotoMode" : particles ? "##Emitter" : lua ? "##Lua" : "##Settings";
     const float height = tree ? 580.f : photo ? 340.f : particles ? 456.f : lua ? 400.f : 316.f;
     ImGui::SetNextWindowPos(ImVec2(8, barHeight + 8));
-    ImGui::SetNextWindowSize(ImVec2((std::min)(tree ? 386.f : 320.f, width - 16),
+    ImGui::SetNextWindowSize(ImVec2((std::min)(tree ? treeWidth : 320.f, width - 16),
         (std::min)(available, height)));
     if (ImGui::Begin(name, nullptr, fixed))
     {
         if (photo) photoPanel();
         else if (tree)
         {
-            if (hierarchy) hierarchy->Draw();
+            if (hierarchy) hierarchy->Draw(stacked);
             else ImGui::TextDisabled("Scene unavailable");
         }
         else if (particles) ParticlePanel();
@@ -313,6 +316,13 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
         else ImGui::TextDisabled("Lua unavailable");
     }
     ImGui::End();
+    if (tree && hierarchy && !stacked && hierarchy->HasSelection())
+    {
+        ImGui::SetNextWindowPos({width - inspectorWidth - 8, barHeight + 8});
+        ImGui::SetNextWindowSize({inspectorWidth, (std::min)(available, height)});
+        if (ImGui::Begin("##Inspector", nullptr, fixed)) hierarchy->Inspector();
+        ImGui::End();
+    }
     return action;
 }
 

@@ -39,6 +39,31 @@ static void sceneEdits()
     auto same = [](glm::mat4 a, glm::mat4 b) {
         for (int i = 0; i < 4; ++i) CHECK(glm::length(a[i] - b[i]) < 1e-4f);
     };
+    SceneEdit inspect{Kind::Inspect, graph.generation, "arm", {}};
+    inspect.changes.name = "Renamed";
+    auto original = graph.Find("arm")->local;
+    auto pose = original;
+    pose.position.x += 3;
+    pose.rotation.z = 90;
+    pose.scale = glm::vec3(-2, 1, 3);
+    inspect.changes.transform = pose;
+    auto apply = [&] { return graph.Apply(inspect, lights, objects, scripts, frame, error); };
+    CHECK(apply());
+    CHECK(graph.Find("arm")->name == "Renamed" && graph.Find("arm")->scripts.front() == "arm.lua");
+    const auto expected = graph.Find("rig")->world * Mesh::Transform(pose.position, pose.rotation, pose.scale);
+    same(expected, graph.Find("arm")->world);
+    same(expected, graph.Find("lamp")->world);
+    same(expected, lights.front().TransformMatrix());
+    inspect.changes.name = "Rejected";
+    inspect.changes.transform->scale.x = 0;
+    CHECK(!apply() && !error.empty() && graph.Find("arm")->name == "Renamed");
+    same(expected, graph.Find("arm")->world);
+    inspect.changes.transform = original;
+    inspect.changes.lightColor = glm::vec3(1);
+    CHECK(!apply());
+    inspect.changes.lightColor.reset();
+    inspect.changes.name = "Twin";
+    CHECK(apply());
     const auto arm = graph.Find("arm")->world;
     const auto lamp = graph.Find("lamp")->world;
     for (auto target : {"arm", "lamp", "zero", "stretch", "missing"})
@@ -92,9 +117,10 @@ void RegressionAccess::hierarchyHud()
     XmlParser scene;
     CHECK(scene.Init("tree.xml", 0));
     HierarchyPanel panel(scene);
+    float displayWidth = 800;
     auto frame = [&](float x, float y, bool down, const InputSnapshot& input = InputSnapshot{}) {
         auto& io = ImGui::GetIO();
-        io.DisplaySize = {800,600};
+        io.DisplaySize = {displayWidth,600};
         io.MousePos = {x,y};
         io.MouseDown[0] = down;
         io.DeltaTime = 1.f / 60;
@@ -113,6 +139,29 @@ void RegressionAccess::hierarchyHud()
     CHECK(window && window->Active && window->Pos.y > 38 && (window->Flags & ImGuiWindowFlags_NoMove));
     click(145,161);
     CHECK(panel.selection == "b");
+    auto* inspector = ImGui::FindWindowByName("##Inspector");
+    CHECK(inspector && inspector->Active && inspector->Pos.x + inspector->Size.x == 792);
+    CHECK(inspector->Pos.x > window->Pos.x + window->Size.x && inspector->Pos.y == window->Pos.y);
+    CHECK((inspector->Flags & ImGuiWindowFlags_NoMove) && (inspector->Flags & ImGuiWindowFlags_NoResize));
+    click(472,120);
+    CHECK(panel.pending && panel.pending->id == "b" && !panel.pending->visible);
+    panel.pending.reset();
+    click(498,92);
+    ImGui::GetIO().AddInputCharactersUTF8("Light");
+    frame(498,92,false);
+    CHECK(panel.pending && panel.pending->changes.name && panel.pending->changes.name->find("Light") != std::string::npos);
+    panel.pending.reset();
+    click(442,300);
+    displayWidth = 600;
+    frame(0,0,false);
+    CHECK(!inspector->Active && window->DC.ChildWindows.Size == 2);
+    const auto* top = window->DC.ChildWindows[0];
+    const auto* bottom = window->DC.ChildWindows[1];
+    CHECK(bottom->Active && top->Pos.y + top->Size.y <= bottom->Pos.y);
+    CHECK(bottom->Pos.y + bottom->Size.y <= window->Pos.y + window->Size.y);
+    displayWidth = 800;
+    frame(0,0,false);
+    CHECK(inspector->Active && panel.selection == "b");
     click(75,134);
     CHECK(panel.pending && panel.pending->id == "a" && !panel.pending->visible);
     panel.pending.reset();
@@ -123,14 +172,14 @@ void RegressionAccess::hierarchyHud()
     click(560,18);
     CHECK(panel.selection == "b" && panel.collapsed.count("a"));
     click(450,18);
-    CHECK(GuiDrawer::PhotoMode() && !window->Active);
+    CHECK(GuiDrawer::PhotoMode() && !window->Active && !inspector->Active);
     InputSnapshot input;
     input.edges.push_back({"toggleHud",true});
     frame(0,0,false,input);
     CHECK(!window->Active);
     input.edges = {{"exitPhoto",true}};
     frame(0,0,false,input);
-    CHECK(window->Active && panel.selection == "b");
+    CHECK(window->Active && inspector->Active && panel.selection == "b");
     click(48,134);
     frame(145,161,false);
     frame(145,161,true);
@@ -208,6 +257,25 @@ static void hierarchyPixels()
         return pixel[0] == 255;
     };
     CHECK(rendered(lights[0]));
+    SceneEdit inspect{SceneEdit::Kind::Inspect, scene.generation, "marker", {}};
+    auto apply = [&] { return scene.Apply(inspect, lights, objects, scripts, frame, error); };
+    inspect.changes.lightColor = glm::vec3(0, 1, 0);
+    CHECK(apply() && !rendered(lights[0]));
+    inspect.changes = {};
+    inspect.changes.tint = glm::vec3(1, 0, 0);
+    CHECK(apply() && rendered(lights[0]) && lights[0].color == glm::vec3(0, 1, 0));
+    inspect.changes = {};
+    inspect.changes.followLight = true;
+    CHECK(apply() && !rendered(lights[0]) && !scene.Find("marker")->renderer->tint);
+    inspect.changes = {};
+    inspect.changes.lightColor = glm::vec3(1);
+    CHECK(apply() && rendered(lights[0]));
+    inspect.id = "other";
+    inspect.changes = {};
+    inspect.changes.tint = glm::vec3(0);
+    CHECK(apply() && !rendered(objects[0]));
+    inspect.changes.tint = glm::vec3(1);
+    CHECK(apply() && rendered(objects[0]));
     for (bool visible : {false,true})
     {
         CHECK(scene.Apply({SceneEdit::Kind::Visibility,scene.generation,"rig",{},visible},

@@ -6,7 +6,9 @@ class HierarchyPanel
 {
 public:
     explicit HierarchyPanel(const XmlParser& scene) : scene(scene) {}
-    void Draw();
+    void Draw(bool stacked = false);
+    bool HasSelection() const;
+    void Inspector();
     void CancelDrag();
     bool Dragging() const { return !drag.empty(); }
     std::optional<SceneEdit> pending;

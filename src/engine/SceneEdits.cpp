@@ -114,6 +114,63 @@ bool XmlParser::Apply(const SceneEdit& edit, std::vector<Model>& lights, std::ve
         return true;
     }
 
+    if (edit.kind == SceneEdit::Kind::Inspect)
+    {
+        const auto& change = edit.changes;
+        auto finite = [](glm::vec3 v) {
+            return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+        };
+        if (change.lightColor && (!node.light || !finite(*change.lightColor)))
+            return reject(error, "Invalid light color or missing light.");
+        if (change.tint && (!node.renderer || !finite(*change.tint)))
+            return reject(error, "Invalid tint or missing renderer.");
+        if (change.followLight && (!node.renderer || !node.light || change.tint))
+            return reject(error, "Only light markers can follow the light color.");
+        if (change.transform)
+        {
+            const auto& t = *change.transform;
+            if (!finite(t.position) || !finite(t.rotation) || !finite(t.scale))
+                return reject(error, "Transform values must be finite.");
+            if (t.scale != node.local.scale &&
+                (std::abs(t.scale.x) < 1e-6f || std::abs(t.scale.y) < 1e-6f || std::abs(t.scale.z) < 1e-6f))
+                return reject(error, "Scale cannot be zero. Use visibility to hide the object.");
+            const auto parent = node.parent ? nodes[*node.parent].world : glm::mat4(1);
+            const auto world = parent * Mesh::Transform(t.position, t.rotation, t.scale);
+            auto validBranch = [&](auto& visit, const GameObject& current, const glm::mat4& matrix) -> bool {
+                for (int i = 0; i < 4; ++i)
+                    if (!finite(glm::vec3(matrix[i]))) return false;
+                for (auto index : current.children)
+                {
+                    const auto& child = nodes[index];
+                    const auto& local = child.local;
+                    if (!visit(visit, child, matrix * Mesh::Transform(local.position, local.rotation, local.scale)))
+                        return false;
+                }
+                return true;
+            };
+            if (!validBranch(validBranch, node, world))
+                return reject(error, "Transform exceeds world coordinate range.");
+        }
+
+        auto& model = view(node);
+        if (change.name) node.name = *change.name;
+        if (change.transform)
+        {
+            node.local = *change.transform;
+            model.rotation = node.local.rotation;
+            model.scale = node.local.scale;
+        }
+        if (change.lightColor) model.color = *change.lightColor;
+        if (change.tint || change.followLight)
+        {
+            node.renderer->tint = change.tint;
+            if (node.light) model.markerTint = change.tint;
+            else model.color = *change.tint;
+        }
+        Sync(lights, objects);
+        return true;
+    }
+
     std::vector<size_t> roots;
     for (size_t i = 0; i < nodes.size(); ++i)
         if (!nodes[i].parent) roots.push_back(i);
