@@ -88,12 +88,36 @@ static void inputReplay()
 
 static void inputCallbacks()
 {
-    GuiDrawer::Init();
     auto& in = WindowSystem::Input();
     in.Focus(true); // Hidden CI windows have no OS keyboard focus.
     const auto key = glfwSetKeyCallback(window, nullptr);
     CHECK(key);
     glfwSetKeyCallback(window, key);
+    const auto scroll = glfwSetScrollCallback(window, nullptr);
+    const auto character = glfwSetCharCallback(window, nullptr);
+    CHECK(scroll && character);
+    glfwSetScrollCallback(window, scroll);
+    glfwSetCharCallback(window, character);
+
+    GuiDrawer::Init();
+    CHECK(glfwSetKeyCallback(window, key) == key);
+    CHECK(glfwSetScrollCallback(window, scroll) == scroll);
+    CHECK(glfwSetCharCallback(window, character) == character);
+    auto& io = ImGui::GetIO();
+    scroll(window, 1, 2);
+    character(window, 'a');
+    const auto shared = in.Consume();
+    CHECK(shared.scrollX == 1 && shared.scrollY == 2 && shared.text == U"a");
+    CHECK(io.MouseWheelH == 1 && io.MouseWheel == 2);
+    CHECK(io.InputQueueCharacters.Size == 1 && io.InputQueueCharacters[0] == 'a');
+
+    in.Capture(true, true);
+    scroll(window, 0, 3);
+    character(window, 'b');
+    const auto captured = in.Consume();
+    CHECK(captured.scrollY == 0 && captured.text.empty());
+    CHECK(io.MouseWheel == 5 && io.InputQueueCharacters.Size == 2);
+    in.Capture(false, false);
     key(window, GLFW_KEY_F5, 0, GLFW_PRESS, 0);
     key(window, GLFW_KEY_F5, 0, GLFW_REPEAT, 0);
     CHECK(ImGui::GetIO().KeysDown[GLFW_KEY_F5]);
@@ -121,5 +145,14 @@ static void inputCallbacks()
     CHECK(glfwGetInputMode(window, GLFW_CURSOR) == GLFW_CURSOR_NORMAL);
     WindowSystem::RequestClose();
     CHECK(WindowSystem::ShouldClose());
+    GuiDrawer::End();
+    CHECK(glfwSetScrollCallback(window, scroll) == scroll);
+    in.Focus(true);
+    scroll(window, 0, 4);
+    CHECK(in.Consume().scrollY == 4);
+    GuiDrawer::Init();
+    character(window, 'c');
+    CHECK(ImGui::GetIO().InputQueueCharacters.Size == 1);
+    CHECK(in.Consume().text == U"c");
     GuiDrawer::End();
 }

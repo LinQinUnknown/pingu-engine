@@ -164,7 +164,16 @@ void GuiDrawer::Init()
     style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.11f, 0.44f, 0.42f, 1);
     style.Colors[ImGuiCol_ButtonActive] = selected;
     style.Colors[ImGuiCol_CheckMark] = style.Colors[ImGuiCol_SliderGrab] = accent;
-    ImGui_ImplGlfw_InitForOpenGL(WindowSystem::Native(), true);
+    ImGui_ImplGlfw_InitForOpenGL(WindowSystem::Native(), false);
+    WindowSystem::UiCallbacks ui;
+    ui.key = ImGui_ImplGlfw_KeyCallback;
+    ui.button = ImGui_ImplGlfw_MouseButtonCallback;
+    ui.scroll = ImGui_ImplGlfw_ScrollCallback;
+    ui.character = ImGui_ImplGlfw_CharCallback;
+    ui.focus = ImGui_ImplGlfw_WindowFocusCallback;
+    ui.enter = ImGui_ImplGlfw_CursorEnterCallback;
+    ui.monitor = ImGui_ImplGlfw_MonitorCallback;
+    WindowSystem::SetUiCallbacks(ui);
     ImGui_ImplOpenGL3_Init("#version 330 core");
     active = Panel::Particles;
     photo = hideHud = false;
@@ -187,6 +196,7 @@ void GuiDrawer::ClearScene()
 
 void GuiDrawer::End()
 {
+    WindowSystem::SetUiCallbacks({});
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();

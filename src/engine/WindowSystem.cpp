@@ -7,6 +7,7 @@ namespace
 {
     GLFWwindow* handle = nullptr;
     InputManager input;
+    WindowSystem::UiCallbacks ui;
     bool vsync = false, inPhoto = false;
 
     struct Placement { int x = 64, y = 64, width = 800, height = 600; };
@@ -34,21 +35,37 @@ namespace
         input.Bind("exitPhoto", GLFW_KEY_ESCAPE);
     }
 
-    // Install first. The ImGui backend chains these callbacks when initialized.
+    // Forward the original events to the UI even when it captures gameplay input.
     void listen()
     {
-        glfwSetKeyCallback(handle, [](GLFWwindow*, int key, int, int action, int) {
+        glfwSetKeyCallback(handle, [](GLFWwindow* w, int key, int scan, int action, int mods) {
             if (key >= 0 && action != GLFW_REPEAT) input.Button(key, action == GLFW_PRESS);
+            if (ui.key) ui.key(w, key, scan, action, mods);
         });
-        glfwSetMouseButtonCallback(handle, [](GLFWwindow*, int button, int action, int) {
+        glfwSetMouseButtonCallback(handle, [](GLFWwindow* w, int button, int action, int mods) {
             input.Button(InputManager::Mouse(button), action == GLFW_PRESS);
+            if (ui.button) ui.button(w, button, action, mods);
         });
-        glfwSetWindowFocusCallback(handle, [](GLFWwindow*, int focused) {
+        glfwSetWindowFocusCallback(handle, [](GLFWwindow* w, int focused) {
             input.Focus(focused != 0);
+            if (ui.focus) ui.focus(w, focused);
+        });
+        glfwSetCursorEnterCallback(handle, [](GLFWwindow* w, int entered) {
+            input.ResetMotion();
+            if (ui.enter) ui.enter(w, entered);
         });
         glfwSetCursorPosCallback(handle, [](GLFWwindow*, double x, double y) { input.Cursor(x, y); });
-        glfwSetScrollCallback(handle, [](GLFWwindow*, double x, double y) { input.Scroll(x, y); });
-        glfwSetCharCallback(handle, [](GLFWwindow*, unsigned int c) { input.Character(c); });
+        glfwSetScrollCallback(handle, [](GLFWwindow* w, double x, double y) {
+            input.Scroll(x, y);
+            if (ui.scroll) ui.scroll(w, x, y);
+        });
+        glfwSetCharCallback(handle, [](GLFWwindow* w, unsigned int c) {
+            input.Character(c);
+            if (ui.character) ui.character(w, c);
+        });
+        glfwSetMonitorCallback([](GLFWmonitor* monitor, int event) {
+            if (ui.monitor) ui.monitor(monitor, event);
+        });
         glfwSetJoystickCallback([](int id, int event) { input.Connection(id, event == GLFW_CONNECTED); });
         glfwSetWindowSizeCallback(handle, [](GLFWwindow*, int, int) { input.ResetMotion(); });
     }
@@ -84,8 +101,14 @@ GLFWwindow* WindowSystem::Open(int width, int height, bool fullscreen)
     return handle;
 }
 
+void WindowSystem::SetUiCallbacks(UiCallbacks callbacks)
+{
+    ui = callbacks;
+}
+
 void WindowSystem::End()
 {
+    ui = {};
     if (handle) glfwDestroyWindow(handle);
     handle = nullptr;
     glfwTerminate();

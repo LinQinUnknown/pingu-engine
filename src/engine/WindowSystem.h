@@ -2,11 +2,25 @@
 #include "InputManager.h"
 
 struct GLFWwindow;
+struct GLFWmonitor;
 
 // Single-window backend. Only the main thread touches this interface.
 class WindowSystem
 {
 public:
+    // Optional backend adapter. The engine retains every GLFW registration.
+    struct UiCallbacks
+    {
+        void (*key)(GLFWwindow*, int, int, int, int) = nullptr;
+        void (*button)(GLFWwindow*, int, int, int) = nullptr;
+        void (*scroll)(GLFWwindow*, double, double) = nullptr;
+        void (*character)(GLFWwindow*, unsigned int) = nullptr;
+        void (*focus)(GLFWwindow*, int) = nullptr;
+        void (*enter)(GLFWwindow*, int) = nullptr;
+        void (*monitor)(GLFWmonitor*, int) = nullptr;
+    };
+    static void SetUiCallbacks(UiCallbacks callbacks);
+
     struct Metrics
     {
         int width, height, pixelsX, pixelsY;

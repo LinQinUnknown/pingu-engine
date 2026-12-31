@@ -123,8 +123,10 @@ Frame staging copies instance properties per script, never meshes or GPU resourc
 
 ### Window and input
 
-WindowSystem owns the single GLFW window. Use it on the main thread. The ImGui backend
-chains its callbacks after the engine callbacks are installed. WindowSystem::Size reports
+WindowSystem owns the single GLFW window. Use it on the main thread. WindowSystem installs the
+GLFW callbacks once and dispatches events to InputManager and the attached UI adapter.
+ImGui receives text and scroll even during UI capture. Its official backend still
+samples mouse state during NewFrame and detaches before shutdown. WindowSystem::Size reports
 logical dimensions, framebuffer pixels and display scale separately. OpenGL uses the
 framebuffer. Mouse look uses logical cursor deltas with no frame-time multiplier.
 
