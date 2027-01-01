@@ -412,3 +412,9 @@ Restart after changing the active project XML. F5 reloads Lua using the current 
 Course project — Computer Graphics, Multimedia and VR M.Sc. program, Faculty of Automatic Control and Computers, University Politehnica of Bucharest (2020–2022). Built in 3 months.
 
 The companion project [deepfake-animator](https://github.com/valentinpopescu98/deepfake-animator) — a deepfake-driven educational animation generator built on First Order Model — was the M.Sc. dissertation project from the same program (grade 10/10).
+
+## Contributing
+
+See the [contribution guide](CONTRIBUTING.md) before opening a pull request.
+External contributions require a [Contributor License Agreement](CLA.md) that permits
+commercial relicensing while contributors keep ownership. Pingu Engine remains MIT-licensed.
