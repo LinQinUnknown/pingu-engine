@@ -15,8 +15,15 @@ void World::Release(const HistoryEntry& entry)
     }
 }
 
+void World::ClearHistory(History& entries)
+{
+    for (const auto& entry : entries) Release(entry);
+    entries.clear();
+}
+
 void World::Record(HistoryEntry entry)
 {
+    ClearHistory(future);
     // One drag is one undo step. Releasing the widget or saving ends the gesture.
     if (!entry.widget || history.empty() || history.back().widget != entry.widget ||
         history.back().id != entry.id)
@@ -64,17 +71,30 @@ bool World::Edit(const SceneEdit& edit, unsigned widget)
     return true;
 }
 
-bool World::Undo()
+// Both directions capture the inverse before applying a change. Leave the
+// source stack intact if an asset cannot be restored.
+bool World::Transfer(History& from, History& to)
 {
-    if (history.empty() || history.back().generation != parser.generation) return false;
-    auto& entry = history.back();
+    if (from.empty() || from.back().generation != parser.generation) return false;
+    auto& entry = from.back();
+    HistoryEntry reverse;
+    reverse.id = entry.id;
+    reverse.generation = entry.generation;
     CaptureFrame();
     auto apply = [&](const SceneEdit& edit) {
-        return parser.Apply(edit, modelLights, modelObjects, scripts, frame, hierarchy.error, &project.files);
+        return parser.Apply(edit, modelLights, modelObjects, scripts, frame, hierarchy.error, &project.files, true);
     };
     if (entry.placed)
     {
+        const auto* node = parser.Find(entry.id);
+        if (!node) return false;
+        reverse.deleted = true;
+        reverse.removed = parser.BranchSize(*node);
+        reverse.before = parser.nodes;
+        reverse.attachments = parser.attachments;
+        const auto count = scripts.Count();
         if (!apply({SceneEdit::Kind::Delete, parser.generation, entry.id, {}})) return false;
+        reverse.restartScripts = scripts.Count() != count;
         hierarchy.Reveal("");
     }
     else
@@ -92,6 +112,8 @@ bool World::Undo()
         };
         if (entry.deleted || entry.before.size() > 1)
         {
+            if (entry.deleted) reverse.placed = true;
+            else reverse.before = parser.nodes;
             // Keep simulation state on surviving slots while restoring preorder links.
             for (auto& old : entry.before)
             {
@@ -112,6 +134,7 @@ bool World::Undo()
             const auto& old = entry.before.front();
             const auto* live = parser.Find(entry.id);
             if (!live) return false;
+            reverse.before.push_back(*live);
             if (old.renderer && live->renderer)
             {
                 SceneEdit inverse{SceneEdit::Kind::Inspect, parser.generation, entry.id, {}};
@@ -140,7 +163,8 @@ bool World::Undo()
         }
         hierarchy.Reveal(entry.id);
     }
-    history.pop_back();
+    to.push_back(std::move(reverse));
+    from.pop_back();
     project.scene.Changed(parser);
     return true;
 }

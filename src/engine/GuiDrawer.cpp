@@ -264,10 +264,15 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
                 ImGui::TextUnformatted(store.error.c_str());
                 ImGui::PopTextWrapPos();
             }
-            if (ImGui::Button("Save & Close") || input.saveScene) store.requested = true;
+            const bool save = ImGui::Button("Save & Close");
             ImGui::SameLine();
-            if (ImGui::Button("Cancel"))
+            const bool discard = ImGui::Button("Don't Save & Close");
+            ImGui::SameLine();
+            const bool cancel = ImGui::Button("Cancel");
+            store.requested = !discard && !cancel && (save || input.saveScene);
+            if (discard || cancel)
             {
+                store.discardAndClose = discard;
                 store.closing = false;
                 ImGui::CloseCurrentPopup();
             }

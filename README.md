@@ -37,9 +37,13 @@ The engine reopens it on startup. It never writes to the bundled example.
 Use **Save** in the toolbar, Hierarchy, Inspector or Project to save the entire scene.
 An asterisk in the corner and on Save indicates unsaved edits. Hover Save for errors.
 **Ctrl+Z** undoes up to 64 editor operations, including placement and deletion.
+**Ctrl+Y** or **Ctrl+Shift+Z** redoes an undone edit. A new edit clears redo.
+Inspector transforms update the viewport immediately. Save writes all scene
+edits regardless of panel focus. Importing files copies them to Assets immediately.
 Undoing a scripted deletion can reload Lua. Text fields keep their own undo.
-Returning to the saved scene clears the asterisk. Closing with unsaved edits
-requires **Save & Close** or **Cancel**. Failed saves leave the editor open.
+Returning to the saved scene clears the asterisk. When closing with unsaved edits, choose
+**Save & Close**, **Don't Save & Close** to keep the previous file, or **Cancel**
+to continue editing. Failed saves leave the editor open.
 
 The project stores the XML hierarchy, names, stable IDs, local transforms,
 visibility, lights, tints, attached scripts and relative asset references.

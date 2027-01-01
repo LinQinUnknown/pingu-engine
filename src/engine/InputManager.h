@@ -17,7 +17,7 @@ struct InputSnapshot
     std::vector<Drop> drops;
     std::u32string text;
     double x = 0, y = 0, dx = 0, dy = 0, scrollX = 0, scrollY = 0;
-    bool focused = true, saveScene = false, undoScene = false;
+    bool focused = true, saveScene = false, undoScene = false, redoScene = false;
 
     bool Down(const std::string& action) const { return held.count(action) != 0; }
     bool Pressed(const std::string& action) const;
@@ -35,6 +35,7 @@ public:
     static int Mouse(int button) { return -1 - button; }
     void Bind(const std::string& action, int code);
     void Unbind(const std::string& action);
+    void RedoScene() { if (pending.focused) pending.redoScene = true; }
     void UndoScene() { if (pending.focused) pending.undoScene = true; }
     void SaveScene() { if (pending.focused) pending.saveScene = true; }
     void Button(int code, bool down);

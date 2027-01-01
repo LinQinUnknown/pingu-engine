@@ -61,11 +61,15 @@ class World
             std::vector<GameObject> before;
             std::vector<ScriptingSystem::Attachment> attachments;
         };
-        std::deque<HistoryEntry> history;
+        using History = std::deque<HistoryEntry>;
+        History history, future;
+        void ClearHistory(History& entries);
+        bool Transfer(History& from, History& to);
         void Record(HistoryEntry entry);
         void Release(const HistoryEntry& entry);
         bool Edit(const SceneEdit& edit, unsigned widget = 0);
-        bool Undo();
+        bool Undo() { return Transfer(history, future); }
+        bool Redo() { return Transfer(future, history); }
         bool GuardClose();
 		ParticleSystem particleSystem;
 		Shader objectShader, lightShader;

@@ -23,7 +23,7 @@ Linux CI uses software rendering. Windows CI runs CPU cases and separately check
 
 ## Project regressions
 
-* scene_store covers manual saves, drag undo, hierarchy restoration, saved-state comparisons, startup, preservation of authored values, malformed XML and external edits. Placement and rendering tests reload models and overrides from isolated project directories.
+* scene_store covers manual saves, drag undo and redo, hierarchy restoration, saved-state comparisons, startup, preservation of authored values, malformed XML and external edits. Placement tests exercise all three close choices. Placement and rendering tests reload models and overrides from isolated project directories.
 
 * project_files checks persistent copies, duplicate imports, traversal and symlinks.
 * placement checks surface picking, grid snapping, preview pixels, cancellation, insertion, stable slots, parent transforms and Inspector routing.

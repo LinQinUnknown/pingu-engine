@@ -18,14 +18,23 @@ void RegressionAccess::undoScene()
     }
     CHECK(store.Dirty() && w.Undo() && !store.Dirty() && !w.Undo());
     CHECK(graph.Find("lit")->local.position.x == 1.2345678f);
+    CHECK(w.Redo() && store.Dirty() && !w.Redo());
+    CHECK(graph.Find("lit")->local.position.x == 5 && w.modelLights.front().position.x == 5);
+    CHECK(w.Undo() && !store.Dirty());
     CHECK(w.Edit({Kind::Move, gen, "lit", "rig"}));
+    CHECK(!w.Redo());
     CHECK(w.Edit({Kind::Delete, gen, "rig", {}}));
     CHECK(!graph.Find("lit") && !w.modelLights.front().alive);
     CHECK(w.Undo() && graph.Find("lit") && w.modelLights.front().alive && store.Dirty());
     CHECK(w.Undo() && !store.Dirty() && graph.attachments.size() == 1);
+    CHECK(w.Redo() && graph.Find("lit")->parent == 0);
+    CHECK(w.Redo() && !graph.Find("lit") && !w.modelLights.front().alive);
+    CHECK(w.Undo() && w.Undo() && !store.Dirty());
     CHECK(w.Edit({Kind::Visibility, gen, "other", {}, true}));
     store.requested = true;
     CHECK(store.Update(graph) && !store.Dirty());
+    CHECK(w.Undo() && store.Dirty());
+    CHECK(w.Redo() && !store.Dirty());
     CHECK(w.Undo() && store.Dirty());
     CHECK(w.Edit({Kind::Visibility, gen, "other", {}, true}) && !store.Dirty());
 }

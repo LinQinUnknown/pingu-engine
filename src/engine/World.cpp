@@ -155,8 +155,8 @@ bool World::Init(const ProjectFiles::Path& assets)
 
 void World::End()
 {
-    for (const auto& entry : history) Release(entry);
-    history.clear();
+    ClearHistory(history);
+    ClearHistory(future);
     placement.Cancel();
 	CaptureFrame();
 	if (!scripts.End(frame))
@@ -290,7 +290,7 @@ void World::Update()
     command = GuiDrawer::BuildHud(&scripts, *input, &hierarchy, &project);
     UpdatePlacement();
     const auto widget = ImGui::GetActiveID();
-    const bool undo = input->undoScene && !ImGui::GetIO().WantTextInput &&
+    const bool allowHistory = !project.scene.closing && !ImGui::GetIO().WantTextInput &&
         !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) &&
         !GuiDrawer::PhotoMode() && !placement.Active();
     GuiDrawer::EndFrame();
@@ -300,7 +300,8 @@ void World::Update()
         Edit(*hierarchy.pending, widget);
         hierarchy.pending.reset();
     }
-    else if (undo) Undo();
+    else if (allowHistory && input->undoScene) Undo();
+    else if (allowHistory && input->redoScene) Redo();
     if (project.scene.Update(parser))
     {
         if (!history.empty()) history.back().widget = 0;
@@ -393,6 +394,7 @@ void World::UpdatePlacement()
 
 bool World::GuardClose()
 {
+    if (project.scene.discardAndClose) return true;
     if (!WindowSystem::ShouldClose()) return false;
     if (!project.scene.Dirty()) return true;
     WindowSystem::CancelClose();

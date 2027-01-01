@@ -12,7 +12,7 @@ public:
     bool Save(const XmlParser& scene);
     bool Dirty() const { return dirty; }
     const ProjectFiles::Path& Path() const { return path; }
-    bool requested = false, closing = false;
+    bool requested = false, closing = false, discardAndClose = false;
     std::string error, warning;
 private:
     ProjectFiles::Path path;
