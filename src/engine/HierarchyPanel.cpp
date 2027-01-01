@@ -1,3 +1,4 @@
+#include "ProjectPanel.h"
 #include "HierarchyPanel.h"
 #include "imgui/imgui.h"
 #include <algorithm>
@@ -146,7 +147,8 @@ void HierarchyPanel::Draw(bool stacked)
     if (!cancelled && !pressed.empty() && ImGui::IsMouseDragging(0)) drag = pressed;
     ImGui::TextColored(mint, "HIERARCHY");
     ImGui::SameLine();
-    ImGui::TextDisabled("Live only  /  XML unchanged");
+    if (project) project->SaveButton();
+    else ImGui::TextDisabled("Project scene");
     ImGui::Button("Scene   |   Drop here to move to root", {-1, 26});
     Target({});
     if (!error.empty())
@@ -186,7 +188,7 @@ void HierarchyPanel::Draw(bool stacked)
         {
             ImGui::Text("Delete %s (%s)?", label(*item).c_str(), item->id.c_str());
             ImGui::Text("Descendants to remove: %d", static_cast<int>(scene.BranchSize(*item)-1));
-            ImGui::TextDisabled("This cannot be undone in the running scene.");
+            ImGui::TextDisabled("Undo with Ctrl+Z.");
         }
         if (ImGui::Button("Cancel", {120,26}) || escape || !item)
         {

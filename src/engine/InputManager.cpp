@@ -122,6 +122,7 @@ void InputManager::Connection(int device, bool connected)
 InputSnapshot InputManager::Consume()
 {
     InputSnapshot result = pending;
+    pending.saveScene = pending.undoScene = pending.redoScene = false;
     pending.edges.clear();
     pending.connections.clear();
     pending.drops.clear();

@@ -19,7 +19,7 @@ function(regression name label)
     set_tests_properties(${name} PROPERTIES WORKING_DIRECTORY "${work}" LABELS "${label}" TIMEOUT 30)
 endfunction()
 
-foreach(test IN ITEMS collisions camera geometry particles files xml lua image world scene_assets scene_edits project_files
+foreach(test IN ITEMS collisions camera geometry particles files xml lua image world scene_assets scene_edits scene_store project_files
                       frustum_planes camera_turn unequal_radii particle_motion lua_recovery lua_bindings lua_validation lua_gameplay lua_reload bounds_planes bounds_camera
                       input_edges input_routing input_replay)
     regression(${test} cpu)

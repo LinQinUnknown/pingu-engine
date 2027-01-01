@@ -125,6 +125,8 @@ void ProjectPanel::Draw(const InputSnapshot& input)
     if (ImGui::Button("Up")) { files.Open(files.Folder().parent_path()); search.fill(0); }
     ImGui::SameLine();
     if (ImGui::Button("Refresh")) files.Open(files.Folder());
+    ImGui::SameLine();
+    SaveButton();
     if (size.x > 460)
     {
         ImGui::SameLine();
@@ -196,4 +198,17 @@ void ProjectPanel::Draw(const InputSnapshot& input)
         if (!any) ImGui::TextDisabled("No files to display");
     }
     ImGui::EndChild();
+}
+
+void ProjectPanel::SaveButton()
+{
+    if (ImGui::SmallButton(scene.Dirty() ? "Save *###saveScene" : "Save###saveScene"))
+        scene.requested = true;
+    if (ImGui::IsItemHovered())
+    {
+        ImGui::BeginTooltip();
+        ImGui::TextUnformatted("Save entire scene   Ctrl+S");
+        if (!scene.error.empty()) ImGui::TextUnformatted(scene.error.c_str());
+        ImGui::EndTooltip();
+    }
 }

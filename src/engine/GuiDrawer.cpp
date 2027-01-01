@@ -232,7 +232,11 @@ void GuiDrawer::ParticlePanel()
 ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, const InputSnapshot& input, HierarchyPanel* hierarchy, ProjectPanel* project)
 {
     Command action = Command::Idle;
-    if (hierarchy) hierarchy->assetParent.reset();
+    if (hierarchy)
+    {
+        hierarchy->project = project;
+        hierarchy->assetParent.reset();
+    }
     const auto* payload = ImGui::GetDragDropPayload();
     const int escapeKey = ImGui::GetKeyIndex(ImGuiKey_Escape);
     if (payload && payload->IsDataType("PINGU_OBJ") &&
@@ -245,6 +249,39 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
     const auto& io = ImGui::GetIO();
     const float width = io.DisplaySize.x;
     if (width <= 0 || io.DisplaySize.y <= 0) return action;
+
+    if (project && project->scene.closing)
+    {
+        auto& store = project->scene;
+        if (!ImGui::IsPopupOpen("Unsaved changes")) ImGui::OpenPopup("Unsaved changes");
+        if (ImGui::BeginPopupModal("Unsaved changes", nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove))
+        {
+            ImGui::TextUnformatted("Save the scene before closing?");
+            if (!store.error.empty())
+            {
+                ImGui::PushTextWrapPos(340);
+                ImGui::TextUnformatted(store.error.c_str());
+                ImGui::PopTextWrapPos();
+            }
+            const bool save = ImGui::Button("Save & Close");
+            ImGui::SameLine();
+            const bool discard = ImGui::Button("Don't Save & Close");
+            ImGui::SameLine();
+            const bool cancel = ImGui::Button("Cancel");
+            store.requested = !discard && !cancel && (save || input.saveScene);
+            if (discard || cancel)
+            {
+                store.discardAndClose = discard;
+                store.closing = false;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
+        return action;
+    }
+    if (project && project->scene.Dirty() && !hideHud)
+        ImGui::GetForegroundDrawList()->AddText({width - 14, 6}, IM_COL32(255, 201, 88, 255), "*");
 
     if (photo && input.Pressed("toggleHud")) hideHud = !hideHud;
     if (photo && input.Pressed("exitPhoto")) photo = hideHud = false;
@@ -281,7 +318,9 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
                 ImGui::TextColored(accent, "PINGU");
                 ImGui::SameLine(70);
             }
-            const float buttonWidth = (std::min)(104.f, (std::max)(1.f, (width - (brand ? 118 : 56)) / (project ? 6 : 5)));
+            const float saveWidth = (std::min)(66.f, width * .09f);
+            const float reserve = (brand ? 118.f : 56.f) + (project ? saveWidth + 8 : 0);
+            const float buttonWidth = (std::min)(104.f, (std::max)(1.f, (width - reserve) / (project ? 6 : 5)));
             tab("Particles", Panel::Particles, buttonWidth);
             ImGui::SameLine();
             tab("Settings", Panel::Settings, buttonWidth);
@@ -299,9 +338,27 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
                 if (current) ImGui::PushStyleColor(ImGuiCol_Button, selected);
                 if (ImGui::Button("Project", {buttonWidth, 26})) project->Toggle();
                 if (current) ImGui::PopStyleColor();
+                ImGui::SameLine();
+                auto& store = project->scene;
+                const bool failed = !store.error.empty();
+                const bool warning = !store.warning.empty();
+                if (failed || warning) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,.65f,.38f,1));
+                const char* title = failed ? "Error" : store.Dirty() ? "Save *" : warning ? "Save !" : "Save";
+                if (ImGui::Button(title, {saveWidth, 26}) || input.saveScene) store.requested = true;
+                if (failed || warning) ImGui::PopStyleColor();
+                if (ImGui::IsItemHovered())
+                {
+                    ImGui::BeginTooltip();
+                    ImGui::TextUnformatted("Save scene   Ctrl+S");
+                    ImGui::TextUnformatted(store.Path().u8string().c_str());
+                    if (store.Dirty()) ImGui::TextUnformatted("Unsaved changes");
+                    if (failed) ImGui::TextUnformatted(store.error.c_str());
+                    if (warning) ImGui::TextUnformatted(store.warning.c_str());
+                    ImGui::EndTooltip();
+                }
             }
         }
-        if (width >= (project ? 940 : 825))
+        if (width >= (project ? 1010 : 825))
         {
             ImGui::SameLine(width - 175);
             ImGui::TextDisabled("%d x %d   %.0f FPS", Engine::resX, Engine::resY, io.Framerate);

@@ -39,7 +39,15 @@ namespace
     void listen()
     {
         glfwSetKeyCallback(handle, [](GLFWwindow* w, int key, int scan, int action, int mods) {
-            if (key >= 0 && action != GLFW_REPEAT) input.Button(key, action == GLFW_PRESS);
+            if (key == GLFW_KEY_S && action == GLFW_PRESS && (mods & GLFW_MOD_CONTROL))
+                input.SaveScene();
+            else if ((key == GLFW_KEY_Z || key == GLFW_KEY_Y) &&
+                     action == GLFW_PRESS && (mods & GLFW_MOD_CONTROL))
+            {
+                if (key == GLFW_KEY_Y || (mods & GLFW_MOD_SHIFT)) input.RedoScene();
+                else input.UndoScene();
+            }
+            else if (key >= 0 && action != GLFW_REPEAT) input.Button(key, action == GLFW_PRESS);
             if (ui.key) ui.key(w, key, scan, action, mods);
         });
         glfwSetMouseButtonCallback(handle, [](GLFWwindow* w, int button, int action, int mods) {
@@ -123,6 +131,7 @@ GLFWwindow* WindowSystem::Native() { return handle; }
 InputManager& WindowSystem::Input() { return input; }
 bool WindowSystem::ShouldClose() { return glfwWindowShouldClose(handle) != 0; }
 void WindowSystem::RequestClose() { glfwSetWindowShouldClose(handle, GLFW_TRUE); }
+void WindowSystem::CancelClose() { glfwSetWindowShouldClose(handle, GLFW_FALSE); }
 void WindowSystem::Present() { glfwSwapBuffers(handle); }
 double WindowSystem::Time() { return glfwGetTime(); }
 bool WindowSystem::Fullscreen() { return glfwGetWindowMonitor(handle) != nullptr; }

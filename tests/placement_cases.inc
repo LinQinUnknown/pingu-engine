@@ -2,7 +2,7 @@ void RegressionAccess::placement()
 {
     fs::remove_all("placement-test");
     World w;
-    w.project.files = ProjectFiles(fs::absolute("placement-test"));
+    w.project.files = ProjectFiles(fs::absolute("placement-test/Assets"));
     CHECK(w.project.files.Open({}));
     writeFile("shape.obj","v -1 -1 0\nv 1 -1 0\nv 0 1 0\nf 1 2 3\n");
     CHECK(w.project.files.Import("shape.obj"));
@@ -10,7 +10,9 @@ void RegressionAccess::placement()
         <gameObject id="placed-1"><transform><position x="4" y="0" z="0"/></transform></gameObject>
         <gameObject id="second"><children><gameObject id="child"/></children></gameObject>
     </scene>)");
-    CHECK(w.parser.Init("scene.xml",0));
+    fs::create_directories("src/xml");
+    fs::copy_file("scene.xml","src/xml/scene.xml",fs::copy_options::overwrite_existing);
+    CHECK(w.project.scene.Open(w.parser,w.project.files,0));
     w.parser.CreateModels(w.modelLights, w.modelObjects);
     CHECK(w.lightShader.Create(asset("src/shaders/light.vert").c_str(),asset("src/shaders/light.frag").c_str()));
     w.view = glm::mat4(1);
@@ -109,6 +111,21 @@ void RegressionAccess::placement()
     CHECK(w.parser.nodes[2].children.front() == 3 && w.parser.nodes[3].parent == 2);
     CHECK(w.modelObjects[1].position == glm::vec3(4,0,0));
     CHECK(w.parser.Find("placed-2")->slot == 0);
+    CHECK(w.Undo() && !w.parser.Find("placed-3") && !w.modelObjects[1].alive);
+    CHECK(w.Redo() && w.parser.Find("placed-3") && w.modelObjects[1].alive);
+    CHECK(w.project.scene.Dirty() && w.project.scene.Save(w.parser));
+    XmlParser restored;
+    SceneStore reopened;
+    CHECK(reopened.Open(restored, w.project.files, 0));
+    std::vector<Model> lights, objects;
+    CHECK(restored.CreateModels(lights, objects, 0, &w.project.files));
+    CHECK(objects.size() == 2 && restored.Find("placed-3")->parent == 0);
+    CHECK(restored.Find("placed-2")->local.position == pose);
+    for (auto& m : objects)
+    {
+        CHECK(!meshes(m).empty());
+        m.DeleteBuffers();
+    }
     w.CaptureFrame();
     CHECK(w.frame.models.size() == 2);
     start();
@@ -137,6 +154,41 @@ void RegressionAccess::placement()
                          w.modelLights,w.modelObjects,w.scripts,w.frame,error));
     w.ResolveCollisions();
     CHECK(w.modelObjects[1].position != w.modelObjects[2].position);
+    auto& store = w.project.scene;
+    store.Changed(w.parser);
+    CHECK(store.Dirty());
+    const auto path = store.Path().u8string();
+    const auto original = Utils::GetFileContents(path.c_str());
+    auto choose = [&](int index) {
+        WindowSystem::RequestClose();
+        CHECK(!w.GuardClose() && store.closing && !WindowSystem::ShouldClose());
+        frame(0,0,false);
+        frame(0,0,false);
+        auto* dialog = ImGui::FindWindowByName("Unsaved changes");
+        CHECK(dialog && dialog->Active);
+        const char* labels[] = {"Save & Close", "Don't Save & Close", "Cancel"};
+        const auto& style = ImGui::GetStyle();
+        float x = dialog->Pos.x + style.WindowPadding.x + 8;
+        for (int i = 0; i < index; ++i)
+            x += ImGui::CalcTextSize(labels[i]).x + 2 * style.FramePadding.x + style.ItemSpacing.x;
+        const float y = dialog->DC.CursorPosPrevLine.y + 9;
+        frame(x,y,false);
+        frame(x,y,true);
+        frame(x,y,false);
+    };
+    choose(2);
+    CHECK(!store.closing && !w.GuardClose() && store.Dirty() && !store.Update(w.parser));
+    CHECK(Utils::GetFileContents(path.c_str()) == original);
+    choose(1);
+    CHECK(w.GuardClose() && !store.Update(w.parser));
+    CHECK(Utils::GetFileContents(path.c_str()) == original);
+    store.discardAndClose = false;
+    choose(0);
+    CHECK(store.closing && store.Update(w.parser) && !store.Dirty());
+    CHECK(Utils::GetFileContents(path.c_str()) != original);
+    WindowSystem::RequestClose();
+    CHECK(w.GuardClose());
+    WindowSystem::CancelClose();
     for (auto& m : w.modelObjects) m.DeleteBuffers();
     w.lightShader.Delete();
     GuiDrawer::End();

@@ -4,6 +4,7 @@
 #include <stb/stb_image.h>
 #include <glm/glm.hpp>
 #include <vector>
+#include <deque>
 #include <iostream>
 
 #include "Utils.h"
@@ -24,7 +25,7 @@ class World
 {
 	friend struct RegressionAccess;
 	public:
-		bool Init();
+		bool Init(const ProjectFiles::Path& assets = ProjectFiles::DefaultRoot());
 		void End();
 		void Run();
 
@@ -50,6 +51,26 @@ class World
         ProjectPanel project;
         Placement placement;
         void UpdatePlacement();
+        struct HistoryEntry
+        {
+            std::string id;
+            size_t generation = 0;
+            unsigned widget = 0;
+            size_t removed = 0;
+            bool placed = false, deleted = false, restartScripts = false;
+            std::vector<GameObject> before;
+            std::vector<ScriptingSystem::Attachment> attachments;
+        };
+        using History = std::deque<HistoryEntry>;
+        History history, future;
+        void ClearHistory(History& entries);
+        bool Transfer(History& from, History& to);
+        void Record(HistoryEntry entry);
+        void Release(const HistoryEntry& entry);
+        bool Edit(const SceneEdit& edit, unsigned widget = 0);
+        bool Undo() { return Transfer(history, future); }
+        bool Redo() { return Transfer(future, history); }
+        bool GuardClose();
 		ParticleSystem particleSystem;
 		Shader objectShader, lightShader;
 		Camera camera, photoCamera;
