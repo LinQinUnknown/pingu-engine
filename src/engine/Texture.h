@@ -20,5 +20,5 @@ class Texture
 		int Upload(GLint interpType, GLint wrapType, const float* borderColor);
 		int widthImage = 0, heightImage = 0;
 		GLenum format = 0;
-		std::shared_ptr<stbi_uc> bytes;
+		std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> bytes{nullptr, stbi_image_free};
 };

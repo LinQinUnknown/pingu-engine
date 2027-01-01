@@ -61,7 +61,8 @@ The runtime cases add the following checks.
 
 * CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.
 * GL checks context recreation, idle input, clock bookkeeping, recovery from missing and empty OBJ files, grayscale row orientation, light shader pixels and particle RGB and scale interpolation. Clock checks use GLFW time reads instead of sleep thresholds. Particle tests use sampled starting values.
-* `texture_rows` checks missing and invalid files, a mesh reload after a successful upload, and pixel readback for 3×2 gray+alpha, RGB and RGBA images with both repeat and border wrapping. It also checks the border alpha, gray+alpha swizzle and unpack alignment. The test supplies the destination handle pending #28.
+* `texture_rows` checks missing and invalid files and reads back 3×2 gray+alpha, RGB and RGBA images with repeat and border wrapping. A shader samples both a gray+alpha texel and the colored border into an RGBA8 framebuffer. An undersized pixel unpack buffer forces a same-size reload to fail. The mesh must stop using the previous texture, restore unpack alignment and allow a fresh upload. The test supplies the destination handle pending #28.
+* `mesh_materials` also checks that failed model reloads leave every affected mesh untextured before reporting the known material mapping issue (#32).
 * These tests do not establish active mouse sensitivity, transparent blending, native-driver behavior, leak freedom or support for every image format. Lua tests cover packaged startup, persistent and isolated states, diagnostics, callback failures, invalid camera writes and shutdown. lua_gameplay checks extensions, transforms, lighting and rollback. The demo checks the World bridge and shader uniforms and requires clean GL startup.
 
 ## Frustum culling

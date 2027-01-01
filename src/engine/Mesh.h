@@ -55,7 +55,6 @@ class Mesh
         VAO vao;
         VBO vbo;
         EBO ebo;
-        Texture texture;
 
         bool UploadTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType,
                             GLint wrapType, const float (*borderColor)[4]);

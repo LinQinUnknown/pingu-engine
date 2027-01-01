@@ -156,6 +156,53 @@ static void importRecovery()
     m.DeleteBuffers();
 }
 
+static void sampleGrayAlpha()
+{
+    // Read an interior texel and the border through the sampler, including alpha.
+    writeFile("sample.vert", R"(#version 330 core
+        void main() {
+            vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+            gl_Position = vec4(p, 0.0, 1.0);
+        })");
+    writeFile("sample.frag", R"(#version 330 core
+        uniform sampler2D image;
+        out vec4 color;
+        void main() {
+            color = texture(image, vec2(gl_FragCoord.x < 1.0 ? 0.1 : -1.0, 0.25));
+        })");
+    Shader shader;
+    CHECK(shader.Create("sample.vert", "sample.frag"));
+    shader.Use();
+    glUniform1i(glGetUniformLocation(shader.id, "image"), 0);
+
+    GLint viewport[4];
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    GLuint fbo, buffer, vao;
+    glGenFramebuffers(1, &fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glGenRenderbuffers(1, &buffer);
+    glBindRenderbuffer(GL_RENDERBUFFER, buffer);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, 2, 1);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, buffer);
+    CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
+    glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao);
+    glViewport(0, 0, 2, 1);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    unsigned char pixels[8]{};
+    glReadPixels(0, 0, 2, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    glDeleteVertexArrays(1, &vao);
+    glDeleteRenderbuffers(1, &buffer);
+    glDeleteFramebuffers(1, &fbo);
+    glUseProgram(0);
+    shader.Delete();
+
+    const int expected[] = {'a', 'a', 'a', 'G', 64, 128, 191, 223};
+    for (int i = 0; i < 8; ++i) CHECK(std::abs(pixels[i] - expected[i]) <= 1);
+}
+
 static void checkTextureRows(int channels, GLenum format, bool border)
 {
     // Uncompressed 3x2 TGA with a bottom-left origin. TGA stores color pixels as BGR(A).
@@ -170,7 +217,8 @@ static void checkTextureRows(int channels, GLenum format, bool border)
     {
         auto pixel = std::string("RGBA", channels);
         pixel[0] = static_cast<char>('a' + i);
-        expected += pixel;
+        if (channels == 2 && border) expected += std::string(3, pixel[0]) + pixel[1];
+        else expected += pixel;
         if (channels >= 3) std::swap(pixel[0], pixel[2]);
         image += pixel;
     }
@@ -184,8 +232,9 @@ static void checkTextureRows(int channels, GLenum format, bool border)
     glPixelStorei(GL_UNPACK_ALIGNMENT, 8);
     if (border)
     {
-        float color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+        float color[4] = {0.25f, 0.5f, 0.75f, 0.875f};
         CHECK(texture.GenerateMipmap(GL_NEAREST, color) == 0);
+        if (channels == 2) sampleGrayAlpha();
         float actual[4];
         glGetTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, actual);
         for (int i = 0; i < 4; ++i) CHECK(actual[i] == color[i]);
@@ -200,9 +249,9 @@ static void checkTextureRows(int channels, GLenum format, bool border)
     CHECK(width == 3 && height == 2);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     std::string pixels(expected.size(), '\0');
-    glGetTexImage(GL_TEXTURE_2D, 0, format, GL_UNSIGNED_BYTE, pixels.data());
+    glGetTexImage(GL_TEXTURE_2D, 0, channels == 2 && border ? GL_RGBA : format, GL_UNSIGNED_BYTE, pixels.data());
     CHECK(pixels == expected);
-    if (channels == 2)
+    if (channels == 2 && !border)
     {
         GLint swizzle[4];
         glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, swizzle);
@@ -264,6 +313,24 @@ static void textureRows()
     glGetTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, actual);
     CHECK(actual[0] == border.r && actual[1] == border.g && actual[2] == border.b && actual[3] == 1.0f);
     t.Unbind();
+
+    // An undersized unpack buffer rejects the transfer even though the old level
+    // already has the requested size. A width/height query alone would pass.
+    GLuint pbo;
+    glGenBuffers(1, &pbo);
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, pbo);
+    glBufferData(GL_PIXEL_UNPACK_BUFFER, 1, nullptr, GL_STATIC_DRAW);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 8);
+    CHECK(glGetError() == GL_NO_ERROR);
+    CHECK(!mesh.CreateTextures(shader.id, id, GL_TEXTURE_2D, GL_NEAREST, border));
+    CHECK(!RegressionAccess::textured(mesh));
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &value);
+    CHECK(value == 8);
+    CHECK(glGetError() == GL_NO_ERROR);
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    glDeleteBuffers(1, &pbo);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, unpack);
+    CHECK(mesh.CreateTextures(shader.id, id, GL_TEXTURE_2D, GL_NEAREST, GL_REPEAT));
     mesh.textures[0].path = "missing-image.png";
     CHECK(!mesh.CreateTextures(shader.id, id, GL_TEXTURE_2D, GL_NEAREST, GL_REPEAT));
     CHECK(!RegressionAccess::textured(mesh));

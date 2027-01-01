@@ -124,17 +124,26 @@ bool Mesh::UploadTextures(GLuint shaderID, GLuint firstTextureID, GLenum texture
     this->textureDimension = textureDimension;
     this->firstTextureID = firstTextureID;
 
+    // Mesh copies never need to share an in-progress decode.
+    Texture texture;
     GLuint diffuseNr = 1;
     for (GLuint i = 0; i < textures.size(); i++)
     {
         if (!texture.Create(textures[i].path.c_str(), i + firstTextureID, GL_TEXTURE0 + i))
+        {
+            std::cerr << "[ERROR] [Mesh] Cannot load texture " << textures[i].path << '\n';
             return false;
+        }
 
         texture.Bind(textureDimension, i + firstTextureID);
         const int status = borderColor ? texture.GenerateMipmap(interpType, *borderColor)
                                        : texture.GenerateMipmap(interpType, wrapType);
         texture.Unbind();
-        if (status != 0) return false;
+        if (status != 0)
+        {
+            std::cerr << "[ERROR] [Mesh] Cannot upload texture " << textures[i].path << '\n';
+            return false;
+        }
 
         std::string name = textures[i].type;
         if (name == "texture_diffuse") name += std::to_string(diffuseNr++);
@@ -146,6 +155,7 @@ bool Mesh::UploadTextures(GLuint shaderID, GLuint firstTextureID, GLenum texture
 
 void Mesh::DeleteTextures()
 {
+    Texture texture;
     for (GLuint i = 0; i < textures.size(); i++)
     {
         texture.Delete(i); // Delete proper texture from memory
@@ -230,6 +240,7 @@ void Mesh::Draw(GLuint shaderID, const glm::mat4& model, glm::vec3 tint, GLuint 
     }
 
     // Draw mesh
+    Texture texture;
     vao.Bind();
     for (GLuint i = 0; hasTexture && i < textures.size(); i++)
     {

@@ -1,4 +1,21 @@
 #include "Texture.h"
+#include <iostream>
+#include <utility>
+#include <vector>
+
+namespace
+{
+	bool CheckTextureErrors(const char* stage)
+	{
+		bool ok = true;
+		for (GLenum error = glGetError(); error != GL_NO_ERROR; error = glGetError())
+		{
+			std::cerr << "[ERROR] [Texture] OpenGL error " << error << " " << stage << '\n';
+			ok = false;
+		}
+		return ok;
+	}
+}
 
 bool Texture::Create(const char* imagePath, GLuint id, GLenum unit)
 {
@@ -6,9 +23,8 @@ bool Texture::Create(const char* imagePath, GLuint id, GLenum unit)
 	if (!imagePath) return false;
 	stbi_set_flip_vertically_on_load(true);
 	int channels = 0;
-	auto* image = stbi_load(imagePath, &widthImage, &heightImage, &channels, 0);
-	if (!image) return false;
-	bytes.reset(image, stbi_image_free);
+	bytes.reset(stbi_load(imagePath, &widthImage, &heightImage, &channels, 0));
+	if (!bytes) return false;
 
 	GLint limit = 0;
 	glGetIntegerv(GL_MAX_TEXTURE_SIZE, &limit);
@@ -56,6 +72,26 @@ int Texture::GenerateMipmap(GLint interpType, const float (&borderColor)[4])
 int Texture::Upload(GLint interpType, GLint wrapType, const float* borderColor)
 {
 	if (!bytes) return -1;
+	auto pixels = std::move(bytes);
+	// A failed bind could otherwise overwrite the previously bound texture.
+	if (!CheckTextureErrors("before upload")) return -1;
+
+	// Swizzling also affects the sampled border. Keep compact RG for repeat,
+	// but expand gray + alpha when all four border components must survive.
+	GLenum uploadFormat = format;
+	std::vector<stbi_uc> expanded;
+	if (format == GL_RG && borderColor)
+	{
+		const size_t count = static_cast<size_t>(widthImage) * heightImage;
+		expanded.resize(4 * count);
+		for (size_t i = 0; i < count; ++i)
+		{
+			expanded[4 * i] = expanded[4 * i + 1] = expanded[4 * i + 2] = pixels.get()[2 * i];
+			expanded[4 * i + 3] = pixels.get()[2 * i + 1];
+		}
+		uploadFormat = GL_RGBA;
+	}
+
 	glTexParameteri(dimension, GL_TEXTURE_MIN_FILTER, interpType);
 	glTexParameteri(dimension, GL_TEXTURE_MAG_FILTER, interpType);
 	glTexParameteri(dimension, GL_TEXTURE_WRAP_S, wrapType);
@@ -65,14 +101,16 @@ int Texture::Upload(GLint interpType, GLint wrapType, const float* borderColor)
 	// stb stores gray + alpha in two channels. Restore the normal mapping on reuse.
 	const GLint grayAlpha[] = {GL_RED, GL_RED, GL_RED, GL_GREEN};
 	const GLint rgba[] = {GL_RED, GL_GREEN, GL_BLUE, GL_ALPHA};
-	glTexParameteriv(dimension, GL_TEXTURE_SWIZZLE_RGBA, format == GL_RG ? grayAlpha : rgba);
+	glTexParameteriv(dimension, GL_TEXTURE_SWIZZLE_RGBA, uploadFormat == GL_RG ? grayAlpha : rgba);
+	if (!CheckTextureErrors("setting texture parameters")) return -1;
 
 	GLint alignment;
 	glGetIntegerv(GL_UNPACK_ALIGNMENT, &alignment);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-	glTexImage2D(dimension, 0, format, widthImage, heightImage, 0, format, GL_UNSIGNED_BYTE, bytes.get());
+	glTexImage2D(dimension, 0, uploadFormat, widthImage, heightImage, 0, uploadFormat, GL_UNSIGNED_BYTE,
+		expanded.empty() ? pixels.get() : expanded.data());
 	glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
-	bytes.reset();
+	if (!CheckTextureErrors("uploading level 0")) return -1;
 	glGenerateMipmap(dimension);
-	return 0;
+	return CheckTextureErrors("generating mipmaps") ? 0 : -1;
 }
