@@ -44,20 +44,25 @@ void CollisionManager::UncollideModelToModel(std::vector<Model>& modelObjects)
 {
 	for (std::size_t i = 0; i < modelObjects.size(); ++i)
 		for (std::size_t j = i + 1; j < modelObjects.size(); ++j)
-			Separate(modelObjects[i].position, modelObjects[j].position,
-				Radius(modelObjects[i].WorldScale()) + Radius(modelObjects[j].WorldScale()));
+		{
+			auto& a = modelObjects[i];
+			const auto& b = modelObjects[j];
+			// Separating a parent from its own child would move both every frame.
+			if (!a.alive || !b.alive || a.ContainsDescendant(b) || b.ContainsDescendant(a)) continue;
+			Separate(a.position, b.position, Radius(a.WorldScale()) + Radius(b.WorldScale()));
+		}
 }
 
 void CollisionManager::UncollideMeshToModel(std::vector<Mesh>& meshObjects, std::vector<Model>& modelObjects)
 {
 	for (Mesh& mesh : meshObjects)
 		for (const Model& model : modelObjects)
-			Separate(mesh.position, model.position, Radius(mesh.scale) + Radius(model.WorldScale()));
+			if (model.alive) Separate(mesh.position, model.position, Radius(mesh.scale) + Radius(model.WorldScale()));
 }
 
 void CollisionManager::UncollideModelToMesh(std::vector<Model>& modelObjects, std::vector<Mesh>& meshObjects)
 {
 	for (Model& model : modelObjects)
 		for (const Mesh& mesh : meshObjects)
-			Separate(model.position, mesh.position, Radius(model.WorldScale()) + Radius(mesh.scale));
+			if (model.alive) Separate(model.position, mesh.position, Radius(model.WorldScale()) + Radius(mesh.scale));
 }

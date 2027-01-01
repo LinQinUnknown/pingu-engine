@@ -1,11 +1,15 @@
 #include "GuiDrawer.h"
+#include "imgui/imgui_internal.h"
+#include "HierarchyPanel.h"
+#include "ProjectPanel.h"
 #include "Engine.h"
 #include "WindowSystem.h"
 #include <algorithm>
+#include <cmath>
 
 namespace
 {
-    enum class Panel { None, Particles, Settings, Lua };
+    enum class Panel { None, Particles, Settings, Lua, Hierarchy };
     Panel active = Panel::Particles;
     bool photo = false, hideHud = false;
     struct Settings
@@ -225,12 +229,59 @@ void GuiDrawer::ParticlePanel()
     ImGui::PopItemWidth();
 }
 
-ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, const InputSnapshot& input)
+ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, const InputSnapshot& input, HierarchyPanel* hierarchy, ProjectPanel* project)
 {
     Command action = Command::Idle;
+    if (hierarchy)
+    {
+        hierarchy->project = project;
+        hierarchy->assetParent.reset();
+    }
+    const auto* payload = ImGui::GetDragDropPayload();
+    const int escapeKey = ImGui::GetKeyIndex(ImGuiKey_Escape);
+    if (payload && payload->IsDataType("PINGU_OBJ") &&
+        (!input.focused || (escapeKey >= 0 && ImGui::IsKeyPressed(escapeKey, false))))
+    {
+        // Also release the source, so a held mouse button cannot restart the drag.
+        ImGui::ClearDragDrop();
+        ImGui::ClearActiveID();
+    }
     const auto& io = ImGui::GetIO();
     const float width = io.DisplaySize.x;
     if (width <= 0 || io.DisplaySize.y <= 0) return action;
+
+    if (project && project->scene.closing)
+    {
+        auto& store = project->scene;
+        if (!ImGui::IsPopupOpen("Unsaved changes")) ImGui::OpenPopup("Unsaved changes");
+        if (ImGui::BeginPopupModal("Unsaved changes", nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove))
+        {
+            ImGui::TextUnformatted("Save the scene before closing?");
+            if (!store.error.empty())
+            {
+                ImGui::PushTextWrapPos(340);
+                ImGui::TextUnformatted(store.error.c_str());
+                ImGui::PopTextWrapPos();
+            }
+            const bool save = ImGui::Button("Save & Close");
+            ImGui::SameLine();
+            const bool discard = ImGui::Button("Don't Save & Close");
+            ImGui::SameLine();
+            const bool cancel = ImGui::Button("Cancel");
+            store.requested = !discard && !cancel && (save || input.saveScene);
+            if (discard || cancel)
+            {
+                store.discardAndClose = discard;
+                store.closing = false;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
+        return action;
+    }
+    if (project && project->scene.Dirty() && !hideHud)
+        ImGui::GetForegroundDrawList()->AddText({width - 14, 6}, IM_COL32(255, 201, 88, 255), "*");
 
     if (photo && input.Pressed("toggleHud")) hideHud = !hideHud;
     if (photo && input.Pressed("exitPhoto")) photo = hideHud = false;
@@ -260,13 +311,16 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
         }
         else
         {
-            if (width >= 535)
+            const bool brand = width >= (project ? 748 : 640);
+            if (brand)
             {
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextColored(accent, "PINGU");
                 ImGui::SameLine(70);
             }
-            const float buttonWidth = (std::min)(104.f, (std::max)(1.f, (width - 40) / 4));
+            const float saveWidth = (std::min)(66.f, width * .09f);
+            const float reserve = (brand ? 118.f : 56.f) + (project ? saveWidth + 8 : 0);
+            const float buttonWidth = (std::min)(104.f, (std::max)(1.f, (width - reserve) / (project ? 6 : 5)));
             tab("Particles", Panel::Particles, buttonWidth);
             ImGui::SameLine();
             tab("Settings", Panel::Settings, buttonWidth);
@@ -275,8 +329,36 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
             ImGui::SameLine();
             if (ImGui::Button(width < 400 ? "Photo" : "Photo Mode", ImVec2(buttonWidth, 26)))
                 photo = true;
+            ImGui::SameLine();
+            tab(width < 400 ? "Tree" : "Hierarchy", Panel::Hierarchy, buttonWidth);
+            if (project)
+            {
+                ImGui::SameLine();
+                const bool current = project->open;
+                if (current) ImGui::PushStyleColor(ImGuiCol_Button, selected);
+                if (ImGui::Button("Project", {buttonWidth, 26})) project->Toggle();
+                if (current) ImGui::PopStyleColor();
+                ImGui::SameLine();
+                auto& store = project->scene;
+                const bool failed = !store.error.empty();
+                const bool warning = !store.warning.empty();
+                if (failed || warning) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,.65f,.38f,1));
+                const char* title = failed ? "Error" : store.Dirty() ? "Save *" : warning ? "Save !" : "Save";
+                if (ImGui::Button(title, {saveWidth, 26}) || input.saveScene) store.requested = true;
+                if (failed || warning) ImGui::PopStyleColor();
+                if (ImGui::IsItemHovered())
+                {
+                    ImGui::BeginTooltip();
+                    ImGui::TextUnformatted("Save scene   Ctrl+S");
+                    ImGui::TextUnformatted(store.Path().u8string().c_str());
+                    if (store.Dirty()) ImGui::TextUnformatted("Unsaved changes");
+                    if (failed) ImGui::TextUnformatted(store.error.c_str());
+                    if (warning) ImGui::TextUnformatted(store.warning.c_str());
+                    ImGui::EndTooltip();
+                }
+            }
         }
-        if (width >= 710)
+        if (width >= (project ? 1010 : 825))
         {
             ImGui::SameLine(width - 175);
             ImGui::TextDisabled("%d x %d   %.0f FPS", Engine::resX, Engine::resY, io.Framerate);
@@ -285,34 +367,75 @@ ScriptingSystem::Command GuiDrawer::BuildHud(const ScriptingSystem* scripts, con
     ImGui::End();
     ImGui::PopStyleVar(2);
 
-    const float available = io.DisplaySize.y - barHeight - 16;
+    float available = io.DisplaySize.y - barHeight - 16;
+    if (project && project->open && !photo && !hideHud && available >= 100 && width >= 100)
+    {
+        const float projectHeight = std::floor((std::min)(230.f, (std::max)(100.f, available * .34f)));
+        ImGui::SetNextWindowPos({8, io.DisplaySize.y - projectHeight - 8});
+        ImGui::SetNextWindowSize({width - 16, projectHeight});
+        if (ImGui::Begin("##Project", nullptr, fixed)) project->Draw(input);
+        ImGui::End();
+        available -= projectHeight + 8;
+    }
     if (hideHud || (!photo && active == Panel::None) || available < 32 || width < 48) return action;
+    const bool tree = !photo && active == Panel::Hierarchy;
+    if (!tree && hierarchy) hierarchy->CancelDrag();
+    constexpr float inspectorWidth = 344.f;
+    constexpr float treeWidth = 386.f;
+    const bool stacked = width < treeWidth + inspectorWidth + 24.f;
     const bool lua = active == Panel::Lua;
     const bool particles = active == Panel::Particles;
-    const char* name = photo ? "##PhotoMode" : particles ? "##Emitter" : lua ? "##Lua" : "##Settings";
-    const float height = photo ? 340.f : particles ? 456.f : lua ? 400.f : 316.f;
+    const char* name = tree ? "##Hierarchy" : photo ? "##PhotoMode" : particles ? "##Emitter" : lua ? "##Lua" : "##Settings";
+    const float height = tree ? 580.f : photo ? 340.f : particles ? 456.f : lua ? 400.f : 316.f;
     ImGui::SetNextWindowPos(ImVec2(8, barHeight + 8));
-    ImGui::SetNextWindowSize(ImVec2((std::min)(320.f, width - 16),
+    ImGui::SetNextWindowSize(ImVec2((std::min)(tree ? treeWidth : 320.f, width - 16),
         (std::min)(available, height)));
     if (ImGui::Begin(name, nullptr, fixed))
     {
         if (photo) photoPanel();
+        else if (tree)
+        {
+            if (hierarchy) hierarchy->Draw(stacked);
+            else ImGui::TextDisabled("Scene unavailable");
+        }
         else if (particles) ParticlePanel();
         else if (!lua) settingsPanel();
         else if (scripts) action = luaPanel(*scripts);
         else ImGui::TextDisabled("Lua unavailable");
     }
     ImGui::End();
+    if (tree && hierarchy && !stacked && hierarchy->HasSelection())
+    {
+        ImGui::SetNextWindowPos({width - inspectorWidth - 8, barHeight + 8});
+        ImGui::SetNextWindowSize({inspectorWidth, (std::min)(available, height)});
+        if (ImGui::Begin("##Inspector", nullptr, fixed)) hierarchy->Inspector();
+        ImGui::End();
+    }
     return action;
 }
 
-ScriptingSystem::Command GuiDrawer::Draw(const ScriptingSystem* scripts, const InputSnapshot& input)
+ScriptingSystem::Command GuiDrawer::Draw(const ScriptingSystem* scripts, const InputSnapshot& input, HierarchyPanel* hierarchy, ProjectPanel* project)
+{
+    BeginFrame();
+    const auto action = BuildHud(scripts, input, hierarchy, project);
+    EndFrame();
+    return action;
+}
+
+void GuiDrawer::ShowHierarchy()
+{
+    active = Panel::Hierarchy;
+}
+
+void GuiDrawer::BeginFrame()
 {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
-    const auto action = BuildHud(scripts, input);
+}
+
+void GuiDrawer::EndFrame()
+{
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-    return action;
 }

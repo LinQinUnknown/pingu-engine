@@ -1,4 +1,6 @@
 #include "World.h"
+#include <algorithm>
+#include "imgui/imgui_internal.h"
 
 #include "LuaApi.h"
 #include "WindowSystem.h"
@@ -44,6 +46,9 @@ void World::CaptureFrame()
     capture(modelObjects, frame.models);
     capture(modelLights, frame.lights);
     capture(parser.groups, frame.groups);
+    for (size_t i = 0; i < modelObjects.size(); ++i) frame.models[i].alive = modelObjects[i].alive;
+    for (size_t i = 0; i < modelLights.size(); ++i) frame.lights[i].alive = modelLights[i].alive;
+    for (size_t i = 0; i < parser.groups.size(); ++i) frame.groups[i].alive = parser.groups[i].alive;
 }
 
 void World::ApplyFrame()
@@ -73,8 +78,9 @@ void World::ScriptControl(ScriptingSystem::Command action)
         std::cerr << scripts.Error() << '\n';
 }
 
-bool World::Init()
+bool World::Init(const ProjectFiles::Path& assets)
 {
+    project.files = ProjectFiles(assets);
 	gameTime = 0;
 	frozen = false;
 	// Set origin
@@ -94,7 +100,7 @@ bool World::Init()
 	};
 
 	// Validate the scene before allocating GPU resources.
-	if (!parser.Init("src/xml/scene.xml", static_cast<GLuint>(defaultTexture.size() + noiseTexture.size())))
+	if (!project.scene.Open(parser, project.files, static_cast<GLuint>(defaultTexture.size() + noiseTexture.size())))
 		return false;
 
 	// Create shaders
@@ -126,7 +132,11 @@ bool World::Init()
 	meshObjects[1].CreateTextures(objectShader.id, meshObjects[0].textures.size(), GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT);
 
 	// Create models
-	parser.CreateModels(modelLights, modelObjects, objectShader.id);
+	if (!parser.CreateModels(modelLights, modelObjects, objectShader.id, &project.files))
+    {
+        project.scene.warning = parser.assetWarning;
+        std::cerr << parser.assetWarning;
+    }
 
 	// Initialize GUI
 	GuiDrawer::Init();
@@ -145,6 +155,9 @@ bool World::Init()
 
 void World::End()
 {
+    ClearHistory(history);
+    ClearHistory(future);
+    placement.Cancel();
 	CaptureFrame();
 	if (!scripts.End(frame))
 		std::cerr << scripts.Error() << '\n';
@@ -159,12 +172,12 @@ void World::End()
 
 	for (Model& modelLight : modelLights)
 	{
-		modelLight.DeleteBuffers(); // Delete buffers
+		if (modelLight.alive) modelLight.DeleteBuffers(); // Delete buffers
 		modelLight.DeleteTextures(); // Delete textures
 	}
 	for (Model& modelObject : modelObjects)
 	{
-		modelObject.DeleteBuffers(); // Delete buffers
+		if (modelObject.alive) modelObject.DeleteBuffers(); // Delete buffers
 		modelObject.DeleteTextures(); // Delete textures
 	}
 
@@ -177,10 +190,11 @@ void World::BeforeUpdate()
 {
     const auto& io = ImGui::GetIO();
     input = std::make_shared<InputSnapshot>(
-        WindowSystem::Poll(io.WantCaptureKeyboard, io.WantCaptureMouse, GuiDrawer::PhotoMode()));
+        WindowSystem::Poll(io.WantCaptureKeyboard, io.WantCaptureMouse || hierarchy.Dragging() || placement.Active(), GuiDrawer::PhotoMode()));
     Engine::RefreshViewport();
     GuiDrawer::ClearScene();
-    ViewCamera().TreatInputs(*input, Engine::deltaTime);
+    auto& eye = ViewCamera();
+    if (!placement.Active()) eye.TreatInputs(*input, Engine::deltaTime);
 }
 
 Camera& World::ViewCamera()
@@ -245,11 +259,12 @@ void World::Update()
 	// RENDER NORMAL OBJECTS SECTION
 	objectShader.Use(); // Use object's shader
 	// Send material data to object's shaders
-	if (modelLights.empty())
+	const auto light = std::find_if(modelLights.begin(), modelLights.end(), [](const Model& m) { return m.alive; });
+	if (light == modelLights.end())
 		objectShader.InitMaterial(eye.position + glm::vec3(0, 1, 0), glm::vec3(1), eye.position,
 			frame.ambient, glm::vec3(0), glm::vec3(0), frame.shininess);
 	else
-		objectShader.InitMaterial(modelLights.front().position, modelLights.front().color, eye.position,
+		objectShader.InitMaterial(light->position, light->color, eye.position,
 			frame.ambient, frame.diffuse, frame.specular, frame.shininess);
 	objectShader.InitMatrices(view, projection); // Send view and projection matrix to object's shaders
 
@@ -271,7 +286,27 @@ void World::Update()
 	particleSystem.DrawParticle(objectShader.id, origin);
 
 	// Draw GUI
-	command = GuiDrawer::Draw(&scripts, *input);
+	GuiDrawer::BeginFrame();
+    command = GuiDrawer::BuildHud(&scripts, *input, &hierarchy, &project);
+    UpdatePlacement();
+    const auto widget = ImGui::GetActiveID();
+    const bool allowHistory = !project.scene.closing && !ImGui::GetIO().WantTextInput &&
+        !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) &&
+        !GuiDrawer::PhotoMode() && !placement.Active();
+    GuiDrawer::EndFrame();
+    if (!history.empty() && history.back().widget != widget) history.back().widget = 0;
+    if (hierarchy.pending)
+    {
+        Edit(*hierarchy.pending, widget);
+        hierarchy.pending.reset();
+    }
+    else if (allowHistory && input->undoScene) Undo();
+    else if (allowHistory && input->redoScene) Redo();
+    if (project.scene.Update(parser))
+    {
+        if (!history.empty()) history.back().widget = 0;
+        if (project.scene.closing) WindowSystem::RequestClose();
+    }
 }
 
 void World::AfterUpdate()
@@ -294,7 +329,7 @@ void World::Run()
 {
 	Engine::previousTime = WindowSystem::Time();
 	// Loop until window is closed
-	while (!WindowSystem::ShouldClose())
+	while (!GuardClose())
 	{
 		Engine::SetTimeValues();
 		BeforeUpdate();
@@ -304,4 +339,65 @@ void World::Run()
 		ResolveCollisions();
 		Engine::CheckErrorCodes(); // Check for GLAD error codes
 	}
+}
+
+void World::UpdatePlacement()
+{
+    const auto& io = ImGui::GetIO();
+    const auto* payload = ImGui::GetDragDropPayload();
+    if (!payload || !payload->IsDataType("PINGU_OBJ") || !input->focused ||
+        GuiDrawer::PhotoMode() || !project.open || io.DisplaySize.x <= 0 || io.DisplaySize.y <= 0)
+    {
+        if (!placement.Asset().empty()) placement.Cancel();
+        return;
+    }
+    const bool released = ImGui::IsMouseReleased(0);
+    const auto mouse = io.MousePos;
+    const bool viewport = mouse.x >= 0 && mouse.y >= 38 && mouse.x < io.DisplaySize.x &&
+        mouse.y < io.DisplaySize.y && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow |
+        ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
+        !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    if (!viewport && !hierarchy.assetParent)
+    {
+        if (released) placement.Cancel();
+        return;
+    }
+
+    const std::string path = static_cast<const char*>(payload->Data);
+    if (placement.Asset() != path)
+        placement.Begin(project.files, path, parser.generation, project.files.status);
+    if (!placement.Active() || placement.Generation() != parser.generation)
+    {
+        if (released) placement.Cancel();
+        return;
+    }
+    if (!hierarchy.assetParent)
+    {
+        placement.Rotate(io.MouseWheel);
+        placement.Aim({mouse.x, mouse.y}, {io.DisplaySize.x, io.DisplaySize.y}, view, projection,
+                      meshObjects, modelObjects, modelLights, io.KeyCtrl);
+        lightShader.Use();
+        lightShader.InitMatrices(view, projection);
+        placement.Draw(lightShader.id);
+    }
+    if (!released) return;
+    const auto id = parser.Place(placement, hierarchy.assetParent, modelLights, modelObjects, project.files.status);
+    if (id.empty()) { placement.Cancel(); return; }
+    HistoryEntry added;
+    added.id = id;
+    added.generation = parser.generation;
+    added.placed = true;
+    Record(std::move(added));
+    hierarchy.Reveal(id);
+    GuiDrawer::ShowHierarchy();
+}
+
+bool World::GuardClose()
+{
+    if (project.scene.discardAndClose) return true;
+    if (!WindowSystem::ShouldClose()) return false;
+    if (!project.scene.Dirty()) return true;
+    WindowSystem::CancelClose();
+    project.scene.closing = true;
+    return false;
 }

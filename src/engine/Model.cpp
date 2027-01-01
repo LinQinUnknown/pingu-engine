@@ -86,9 +86,25 @@ void Model::CreateTextures(GLuint firstTextureID, GLuint program)
 // Delete all buffers for all the meshes
 void Model::DeleteBuffers()
 {
+    RestoreGeometry();
+    if (diffuseOverride) glDeleteTextures(1, &diffuseOverride);
+    diffuseOverride = 0;
     for (GLuint i = 0; i < meshes.size(); i++)
     {
         meshes[i].DeleteBuffers();
+    }
+}
+
+void Model::Retire()
+{
+    if (!alive) return;
+    alive = visible = false;
+    DeleteBuffers();
+    // Preserve texture ownership records until normal world shutdown.
+    for (auto& mesh : meshes)
+    {
+        std::vector<VertexStruct>().swap(mesh.vertices);
+        std::vector<GLuint>().swap(mesh.indices);
     }
 }
 
@@ -112,11 +128,11 @@ glm::mat4 Model::TransformMatrix() const
 void Model::Draw(GLuint shaderID, const Culler* frustum)
 {
     // Use the current pose, including any collision response since import.
-    if (!visible || !ancestorsVisible) return;
+    if (!alive || !visible || !ancestorsVisible) return;
     const auto transform = TransformMatrix();
     for (auto& mesh : meshes)
         if (!frustum || frustum->Visible(mesh, transform))
-            mesh.Draw(shaderID, transform, markerTint.value_or(color));
+            mesh.Draw(shaderID, transform, markerTint.value_or(color), diffuseOverride);
 }
 
 int Model::CheckErrors(const aiScene* scene, Assimp::Importer& importer)

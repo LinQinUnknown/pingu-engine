@@ -13,9 +13,11 @@ struct InputSnapshot
     std::set<std::string> held;
     std::vector<Edge> edges;
     std::vector<Connection> connections;
+    struct Drop { double x, y; std::vector<std::string> paths; };
+    std::vector<Drop> drops;
     std::u32string text;
     double x = 0, y = 0, dx = 0, dy = 0, scrollX = 0, scrollY = 0;
-    bool focused = true;
+    bool focused = true, saveScene = false, undoScene = false, redoScene = false;
 
     bool Down(const std::string& action) const { return held.count(action) != 0; }
     bool Pressed(const std::string& action) const;
@@ -33,12 +35,16 @@ public:
     static int Mouse(int button) { return -1 - button; }
     void Bind(const std::string& action, int code);
     void Unbind(const std::string& action);
+    void RedoScene() { if (pending.focused) pending.redoScene = true; }
+    void UndoScene() { if (pending.focused) pending.undoScene = true; }
+    void SaveScene() { if (pending.focused) pending.saveScene = true; }
     void Button(int code, bool down);
     void Focus(bool focused);
     void Capture(bool keyboard, bool mouse);
     void Cursor(double x, double y);
     void ResetMotion();
     void Scroll(double x, double y);
+    void Drop(double x, double y, int count, const char** paths);
     void Character(char32_t c);
     void Connection(int device, bool connected);
     void ResetContext();

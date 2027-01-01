@@ -90,6 +90,14 @@ static void inputCallbacks()
 {
     auto& in = WindowSystem::Input();
     in.Focus(true); // Hidden CI windows have no OS keyboard focus.
+    const auto drop = glfwSetDropCallback(window, nullptr);
+    CHECK(drop);
+    glfwSetDropCallback(window, drop);
+    const char* files[] = {"first.png", "next.obj"};
+    drop(window, 2, files);
+    auto dropped = in.Consume();
+    CHECK(dropped.drops.size() == 1 && dropped.drops.front().paths.size() == 2);
+    CHECK(dropped.drops.front().paths.back() == "next.obj" && in.Consume().drops.empty());
     const auto key = glfwSetKeyCallback(window, nullptr);
     CHECK(key);
     glfwSetKeyCallback(window, key);
@@ -101,6 +109,20 @@ static void inputCallbacks()
 
     GuiDrawer::Init();
     CHECK(glfwSetKeyCallback(window, key) == key);
+    key(window, GLFW_KEY_S, 0, GLFW_PRESS, GLFW_MOD_CONTROL);
+    const auto save = in.Consume();
+    CHECK(save.saveScene && !save.Down("back") && !in.Consume().saveScene);
+    key(window, GLFW_KEY_S, 0, GLFW_RELEASE, 0);
+    key(window, GLFW_KEY_Z, 0, GLFW_PRESS, GLFW_MOD_CONTROL);
+    CHECK(in.Consume().undoScene && !in.Consume().undoScene);
+    key(window, GLFW_KEY_Z, 0, GLFW_RELEASE, 0);
+    for (int code : {GLFW_KEY_Y, GLFW_KEY_Z})
+    {
+        key(window, code, 0, GLFW_PRESS, GLFW_MOD_CONTROL | (code == GLFW_KEY_Z ? GLFW_MOD_SHIFT : 0));
+        const auto redo = in.Consume();
+        CHECK(redo.redoScene && !redo.undoScene && !in.Consume().redoScene);
+        key(window, code, 0, GLFW_RELEASE, 0);
+    }
     CHECK(glfwSetScrollCallback(window, scroll) == scroll);
     CHECK(glfwSetCharCallback(window, character) == character);
     auto& io = ImGui::GetIO();

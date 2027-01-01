@@ -42,6 +42,10 @@ struct RegressionAccess
         w.AfterUpdate();
     }
     static void photoMode();
+    static void hierarchyHud();
+    static void projectHud();
+    static void placement();
+    static void undoScene();
     static bool ready(const ParticleSystem& p) { return p.buffersReady; }
 };
 
@@ -249,7 +253,7 @@ static void world()
 {
     // CTest gives this case an isolated directory without a scene or GL context.
     World instance;
-    CHECK(!instance.Init());
+    CHECK(!instance.Init(fs::absolute("isolated/Assets")));
 }
 
 static void buffers()
@@ -311,7 +315,8 @@ static void shaders()
     objectShader(s);
     const auto old = s.id;
     writeFile("bad", "#version 330 core\ninvalid syntax");
-    writeFile("mismatch", "#version 330 core\nin vec4 normal; out vec4 result; void main(){result=normal;}");
+    // Some drivers link mismatched varyings. Conflict with the active mat4 model in object.vert instead.
+    writeFile("mismatch", "#version 330 core\nuniform vec4 model; out vec4 result; void main(){result=model;}");
     CHECK(failure("bad", frag).find("Vertex compilation failed\n  File: bad\n") != std::string::npos);
     CHECK(failure(vert, "bad").find("Fragment compilation failed\n  File: bad\n") != std::string::npos);
     auto link = failure(vert, "mismatch");
@@ -674,6 +679,10 @@ static void gui()
 }
 
 #include "scene_cases.inc"
+#include "hierarchy_cases.inc"
+#include "project_cases.inc"
+#include "scene_store.inc"
+#include "placement_cases.inc"
 #include "runtime_cases.inc"
 #include "culling_cases.inc"
 #include "input_cases.inc"
@@ -708,7 +717,11 @@ int main(int argc, char** argv)
         {"buffers", buffers, true}, {"shaders", shaders, true}, {"lighting", lighting, true},
         {"model", model, true}, {"texture", texture, true}, {"particle_gpu", particleGpu, true},
         {"photo_mode", RegressionAccess::photoMode, true}, {"lua_hud", luaHud, true}, {"fixed_hud", fixedHud, true}, {"gui", gui, true}, {"scene_assets", sceneAssets, false},
-        {"hierarchy", hierarchy, true}, {"siblings", siblingIsolation, true},
+        {"scene_store", sceneStore, false},
+        {"project_files", projectFiles, false}, {"project_hud", RegressionAccess::projectHud, true},
+        {"placement", RegressionAccess::placement, true}, {"project_rendering", projectRendering, true},
+        {"scene_edits", sceneEdits, false}, {"hierarchy_hud", RegressionAccess::hierarchyHud, true},
+        {"hierarchy_pixels", hierarchyPixels, true}, {"hierarchy", hierarchy, true}, {"siblings", siblingIsolation, true},
         {"parent_transform", parentTransform, true}, {"transforms", transforms, true},
         {"collision_render", collisionRender, true}, {"materials", materials, true},
         {"ambient_scene", ambientScene, true}, {"demo_scene", demoScene, true}, {"mesh_materials", meshMaterials, true}

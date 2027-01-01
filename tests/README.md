@@ -21,7 +21,20 @@ Each case runs in its own process. The read-only lua case runs from the packaged
 
 Linux CI uses software rendering. Windows CI runs CPU cases and separately checks DLL loading. The existing compatibility jobs still test packaged outputs. Interactive input, native GPU drivers, performance and leak detection need additional coverage. Related work in #12 and #18.
 
+## Project regressions
+
+* scene_store covers manual saves, drag undo and redo, hierarchy restoration, saved-state comparisons, startup, preservation of authored values, malformed XML and external edits. Placement tests exercise all three close choices. Placement and rendering tests reload models and overrides from isolated project directories.
+
+* project_files checks persistent copies, duplicate imports, traversal and symlinks.
+* placement checks surface picking, grid snapping, preview pixels, cancellation, insertion, stable slots, parent transforms and Inspector routing.
+* project_hud drives the toolbar, desktop drop routing, ImGui drag to the Inspector and Photo Mode.
+* project_rendering samples pixels after replacement, rejection and reset of diffuse images and OBJ geometry.
+
 ## Scene regressions
+
+* scene_edits verifies world-preserving moves, rejection without mutation, inherited visibility, stale scene handles, child-first deletion, surviving Lua targets and atomic Inspector edits on nested transforms.
+* hierarchy_pixels checks actual light marker pixels and a surviving instance of the same asset after deletion. It also checks light color, independent marker tint, relinking and mesh tint.
+* hierarchy_hud drives ImGui with mouse transitions for selection, collapse, visibility, drag, delete confirmation, Photo Mode restoration, Inspector placement at two widths and text input.
 
 * CPU on both platforms checks the demo scene's model files with Assimp and resolves diffuse images through stb. The counts lock in the current demo content. Update these expectations when intentionally changing the demo.
 * Linux GL tests use real XML, OBJ and MTL files. They check nested and sibling transforms, matrix values read back after drawing and collision separation, material uniforms across draws, per-mesh textures, and ambient-only rendering with an empty scene and one hidden demo frame through World initialization, update, GUI and shutdown.
@@ -43,7 +56,7 @@ PINGU_STRICT=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -L gl 
 
 ## Runtime regressions
 
-24 CPU and 28 GL cases in total. The known material failure above remains isolated.
+27 CPU and 33 GL cases in total. The known material failure above remains isolated.
 The runtime cases add the following checks.
 
 * CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.

@@ -29,6 +29,99 @@ A real-time 3D graphics engine built from scratch in C++ and OpenGL 3.3 Core, de
 - **AABB collision detection** — bounding sphere intersection test (reuses frustum culling radius logic)
 - **Collision resolution** — automatic de-penetration pushes intersecting objects outside each other's bounding volumes
 
+### Saving a level
+
+The first launch starts with the bundled XML example. **Save** or **Ctrl+S** writes
+a project copy to `PinguProjects/Default/Scenes/scene.xml` under your home directory.
+The engine reopens it on startup. It never writes to the bundled example.
+Use **Save** in the toolbar, Hierarchy, Inspector or Project to save the entire scene.
+An asterisk in the corner and on Save indicates unsaved edits. Hover Save for errors.
+**Ctrl+Z** undoes up to 64 editor operations, including placement and deletion.
+**Ctrl+Y** or **Ctrl+Shift+Z** redoes an undone edit. A new edit clears redo.
+Inspector transforms update the viewport immediately. Save writes all scene
+edits regardless of panel focus. Importing files copies them to Assets immediately.
+Undoing a scripted deletion can reload Lua. Text fields keep their own undo.
+Returning to the saved scene clears the asterisk. When closing with unsaved edits, choose
+**Save & Close**, **Don't Save & Close** to keep the previous file, or **Cancel**
+to continue editing. Failed saves leave the editor open.
+
+The project stores the XML hierarchy, names, stable IDs, local transforms,
+visibility, lights, tints, attached scripts and relative asset references.
+Keep Scenes and Assets together. The packaged models and scripts still need
+their original paths. Lua and collision updates do not trigger saves.
+Reparenting records the resulting local transform. An invalid scene opens the
+demo with saving disabled. Fix or move the invalid file and restart.
+If the file changes externally, saving is blocked to protect those changes.
+
+### Hierarchy
+
+Open **Hierarchy** on the toolbar to edit the project scene. The built-in cube, pyramid and particle
+system are outside the XML tree.
+
+- Expand branches with the arrows. Select a name to inspect local values and the
+  world position and basis vectors. A gold bulb marks a light source.
+- Uncheck a row to hide geometry in that branch. Descendants retain their own
+  flags. Scripts, collisions and illumination stay active.
+- Drag a name onto another name or onto **Scene** to detach to root. The editor
+  keeps the world transform, rejecting cycles, singular parents and unsupported
+  shear. Escape or release outside a target to cancel.
+- The trash icon asks before removing the entire branch, including hidden nodes.
+  Deletion ends attached scripts. Lua slots stay reserved until restart. When
+  looping through 1 to `engine.count(kind)`, check `engine.exists(kind, i)`
+  before reading or writing an object. Accessing a deleted target raises an error.
+  F5 skips manifest entries for deleted targets until the scene restarts.
+
+### Project
+
+Toggle **Project** in the toolbar independently of Hierarchy. Use **New folder**,
+the folder list, **Up** and **Assets** to navigate. Drop files from the desktop
+onto the bottom panel or choose **+** (Import) to browse the filesystem. Type a
+directory (including a Windows drive) and press Enter to jump there.
+
+Imports copy regular files into the current folder without overwriting existing
+files. The temporary root is `PinguProjects/Default/Assets` under the user's home
+directory. Hover **Assets** for its full path. Copies survive restarts. Refresh
+after changing files outside the editor. Project selection is tracked in #55.
+
+Drag an OBJ file from Project to one of three destinations.
+
+- **Viewport** shows a translucent preview. The cursor picks the nearest visible
+  mesh surface. Empty space uses the ground at Y = -1 or a plane in front of the
+  camera when the ground is out of reach. Scroll to rotate around Y in 15 degree
+  increments. Hold Ctrl to snap the contact point to a half-unit grid projected
+  onto the surface. Release to place or press Esc to cancel. Previews never enter
+  the simulation.
+- **Hierarchy** creates a child at the selected parent's local origin when
+  dropped on its name. Drop on Scene to create a root at the world origin.
+  New instances are automatically selected. Save to persist them.
+  Parent and descendant models do not push each other apart. Detaching a
+  branch restores ordinary collision separation between independent models.
+- **Inspector** replaces geometry on the current object.
+
+Select a mesh renderer in Hierarchy, then drag an **IMG** to **Diffuse** or an
+**OBJ** to **Geometry** in the Inspector. Reset each slot independently. Overrides
+are stored per instance. OBJ imports use triangle geometry and UVs.
+Assign an image separately for the entire model. Supported images include PNG,
+JPEG, BMP, TGA, PPM and PGM. Assignments are limited to 64 MiB per file and
+32 megapixels or the GPU texture limit. Other files are stored without execution
+or automatic component creation. Particle asset import is not available yet.
+
+### Inspector
+
+Select an XML object in **Hierarchy** to open its fixed Inspector on the right.
+On narrow displays it sits below the tree. Close it with **X** to clear
+selection. Photo Mode hides both panels and restores the selection on exit.
+
+- Edit the display name and local visibility without changing the stable ID.
+- Drag the X, Y and Z fields or Ctrl-click to type local position, rotation in
+  degrees and scale. Reset restores zero position and rotation and unit scale.
+  Negative scale is supported. Use visibility to hide an object instead of zero scale.
+- Expand **World transform** to read the derived position and basis vectors.
+- Edit renderer tint or light color. A marker can follow the light or use its
+  own tint. Original asset paths and attached Lua filenames are read-only.
+- Edits apply to the live scene after the UI frame. Gameplay scripts and
+  collisions can change values again. Restarting restores the authored values.
+
 ### Photo Mode
 
 Click **Photo Mode** to freeze world time, Lua callbacks, particle emission and aging,
@@ -58,7 +151,7 @@ indices after reordering the scene. The sample spin.lua rotates its target.
 F5 replaces the complete set, resets Lua locals, runs new Init callbacks and keeps the
 live scene. A manifest, load or Init error keeps the previous set and staged scene intact.
 Update errors after a successful reload disable the failing instance. An empty list unloads all.
-Restart the executable for a fresh scene.
+Restart the executable to reload the saved scene.
 
 Open **Lua** in the top bar to see the running instances, their targets and the last error.
 Start / Reload uses the F5 path. Pause freezes Lua updates only. Step runs one Lua update
@@ -293,7 +386,7 @@ and the resolved self.kind and self.index. A light with a marker belongs to
 the light group, other renderers to model, and empty nodes to group.
 Lua positions are world coordinates. Rotation and scale are local. A singular
 parent prevents world position edits until its transform becomes invertible.
-Restart after changing the XML. F5 reloads Lua using the current attachments.
+Restart after changing the active project XML. F5 reloads Lua using the current attachments.
 
 ---
 
@@ -319,3 +412,9 @@ Restart after changing the XML. F5 reloads Lua using the current attachments.
 Course project — Computer Graphics, Multimedia and VR M.Sc. program, Faculty of Automatic Control and Computers, University Politehnica of Bucharest (2020–2022). Built in 3 months.
 
 The companion project [deepfake-animator](https://github.com/valentinpopescu98/deepfake-animator) — a deepfake-driven educational animation generator built on First Order Model — was the M.Sc. dissertation project from the same program (grade 10/10).
+
+## Contributing
+
+See the [contribution guide](CONTRIBUTING.md) before opening a pull request.
+External contributions require a [Contributor License Agreement](CLA.md) that permits
+commercial relicensing while contributors keep ownership. Pingu Engine remains MIT-licensed.

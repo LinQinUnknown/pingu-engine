@@ -2,6 +2,7 @@
 #include "pugixml/pugixml.hpp"
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <sstream>
 #include <stdexcept>
 #include <unordered_set>
@@ -88,10 +89,12 @@ namespace
             validate(components, {}, {"meshRenderer", "light"}, {"script"});
             if (auto mesh = components.child("meshRenderer"))
             {
-                validate(mesh, {"model", "texturePath"}, {"color"});
+                validate(mesh, {"model", "texturePath", "geometryAsset", "diffuseAsset"}, {"color"});
                 auto& renderer = item.renderer.emplace();
                 renderer.model = required(mesh, "model");
                 renderer.texturePath = mesh.attribute("texturePath").value();
+                renderer.geometryAsset = mesh.attribute("geometryAsset").value();
+                renderer.diffuseAsset = mesh.attribute("diffuseAsset").value();
                 if (auto color = mesh.child("color")) renderer.tint = vector3(color, true);
             }
             if (auto light = components.child("light"))
@@ -100,6 +103,10 @@ namespace
                 item.light.emplace();
                 if (auto color = light.child("color")) item.light->color = vector3(color, true);
             }
+            item.authored.local = item.local;
+            item.authored.visible = item.visible;
+            if (item.renderer) item.authored.tint = item.renderer->tint;
+            if (item.light) item.authored.lightColor = item.light->color;
             item.slot = item.light ? lights++ : item.renderer ? models++ : groups++;
             for (auto script : components.children("script"))
             {
@@ -127,7 +134,9 @@ bool XmlParser::Init(const char* path, GLuint first)
     try
     {
         pugi::xml_document doc;
-        auto result = doc.load_file(path);
+        std::ifstream input(std::filesystem::u8path(path), std::ios::binary);
+        if (!input) throw std::runtime_error("cannot open scene");
+        auto result = doc.load(input);
         if (!result) throw std::runtime_error(result.description());
         auto root = doc.child("scene");
         if (!root || doc.first_child() != root || root.next_sibling() ||
@@ -140,6 +149,7 @@ bool XmlParser::Init(const char* path, GLuint first)
         attachments = std::move(reader.attachments);
         groups.clear();
         firstTextureID = first;
+        ++generation;
         return true;
     }
     catch (const std::exception& e)
@@ -149,8 +159,10 @@ bool XmlParser::Init(const char* path, GLuint first)
     }
 }
 
-void XmlParser::CreateModels(std::vector<Model>& lights, std::vector<Model>& objects, GLuint program)
+bool XmlParser::CreateModels(std::vector<Model>& lights, std::vector<Model>& objects, GLuint program,
+                             const ProjectFiles* project)
 {
+    assetWarning.clear();
     Model origin{};
     origin.position = origin.rotation = glm::vec3(0);
     origin.scale = glm::vec3(1);
@@ -168,7 +180,18 @@ void XmlParser::CreateModels(std::vector<Model>& lights, std::vector<Model>& obj
         const auto& mesh = *node.renderer;
         if (node.light) model.markerTint = mesh.tint;
         else model.color = mesh.tint.value_or(glm::vec3(1));
-        if (mesh.texturePath.empty())
+        auto restore = [&](AssetKind kind, const std::string& relative) {
+            ProjectFiles::Path file;
+            std::string error;
+            if (project && !relative.empty() &&
+                project->Resolve(std::filesystem::u8path(relative), file, error) &&
+                ProjectFiles::Kind(file) == kind && model.SetAsset(kind, file, error)) return;
+            assetWarning += node.id + " / " + relative + " - " +
+                (error.empty() ? "invalid project asset" : error) + "\n";
+        };
+        if (mesh.model.rfind("Assets/", 0) == 0)
+            restore(AssetKind::Geometry, mesh.model.substr(7));
+        else if (mesh.texturePath.empty())
             model.Import(origin, mesh.model, model.position, model.rotation, model.scale, model.color);
         else
         {
@@ -176,8 +199,31 @@ void XmlParser::CreateModels(std::vector<Model>& lights, std::vector<Model>& obj
             model.CreateTextures(texture, program);
             texture = model.nextTextureID;
         }
+        if (!mesh.geometryAsset.empty()) restore(AssetKind::Geometry, mesh.geometryAsset);
+        if (!mesh.diffuseAsset.empty()) restore(AssetKind::Image, mesh.diffuseAsset);
     }
+    IndexBranches(objects);
     Sync(lights, objects);
+    return assetWarning.empty();
+}
+
+// Index only on topology changes. Each subtree occupies one contiguous interval,
+// even when groups and lights separate two renderers in the hierarchy.
+void XmlParser::IndexBranches(std::vector<Model>& objects)
+{
+    auto visit = [&](auto& recurse, size_t index) -> size_t {
+        const auto& node = nodes[index];
+        size_t end = index + 1;
+        for (auto child : node.children) end = recurse(recurse, child);
+        if (node.renderer && !node.light)
+        {
+            auto& model = objects.at(node.slot);
+            model.preorder = index;
+            model.branchEnd = end;
+        }
+        return end;
+    };
+    for (size_t i = 0; i < nodes.size(); ) i = visit(visit, i);
 }
 
 void XmlParser::Sync(std::vector<Model>& lights, std::vector<Model>& objects)

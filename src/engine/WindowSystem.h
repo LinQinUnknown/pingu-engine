@@ -32,6 +32,7 @@ public:
     static void End();
     static bool ShouldClose();
     static void RequestClose();
+    static void CancelClose();
     static void Present();
     static double Time();
     static Metrics Size();
